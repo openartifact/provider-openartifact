@@ -11,7 +11,7 @@ require (
 	github.com/crossplane/crossplane-runtime/v2 v2.5.0
 	github.com/crossplane/crossplane/apis/v2 v2.5.0
 	github.com/google/go-cmp v0.7.0
-	github.com/openartifact/openartifact v0.0.0-00010101000000-000000000000
+	github.com/openartifact/openartifact v0.28.1-0.20261211170050-19931103da77
 	google.golang.org/grpc v1.85.0
 	k8s.io/api v0.37.2
 	k8s.io/apiextensions-apiserver v0.37.2
@@ -104,11 +104,6 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
-
-// TODO: drop this replace and require a released github.com/openartifact/openartifact
-// once it ships pkg/declarative. Until then the module is the local checkout of
-// the refactor/pkg-declarative branch.
-replace github.com/openartifact/openartifact => ../../checkouts/issue581
 
 tool (
 	github.com/crossplane/crossplane-tools/cmd/angryjet

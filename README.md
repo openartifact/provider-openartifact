@@ -112,11 +112,6 @@ make xpkg       # runtime image (podman or docker) embedded into a Crossplane pa
 make reviewable # generate + lint + test
 ```
 
-`go.mod` replaces `github.com/openartifact/openartifact` with a local checkout until a release that
-contains `pkg/declarative` can be required. CI points the replace at a checkout of
-`openartifact/openartifact` (`OPENARTIFACT_REF` in `.github/workflows/ci.yml`). Drop both
-when the release exists.
-
 ## License
 
 AGPL-3.0-or-later. See [LICENSE](LICENSE).

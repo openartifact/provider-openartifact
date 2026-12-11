@@ -21,12 +21,6 @@ env:
   GO_VERSION: "1.27.5"
   GOLANGCI_LINT_VERSION: "v2.15.0"
   CROSSPLANE_VERSION: "v2.5.0"
-  # The provider builds against pkg/declarative of openartifact/openartifact.
-  # Until a release that contains it is required in go.mod, go.mod carries a
-  # replace to a local checkout; CI redirects it to this ref (see "Use
-  # openartifact from source"). Drop the variable and the step together with the
-  # replace.
-  OPENARTIFACT_REF: main
 
 jobs:
   go:
@@ -42,16 +36,6 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-
-      - name: Use openartifact from source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: openartifact/openartifact
-          ref: ${{ env.OPENARTIFACT_REF }}
-          path: .deps/openartifact
-          persist-credentials: false
-
-      - run: go mod edit -replace=github.com/openartifact/openartifact=./.deps/openartifact
 
       - run: go build ./...
       - run: go vet ./...
@@ -71,16 +55,6 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: Use openartifact from source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: openartifact/openartifact
-          ref: ${{ env.OPENARTIFACT_REF }}
-          path: .deps/openartifact
-          persist-credentials: false
-
-      - run: go mod edit -replace=github.com/openartifact/openartifact=./.deps/openartifact
-
       - run: make check-diff
 
   lint:
@@ -96,16 +70,6 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-
-      - name: Use openartifact from source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: openartifact/openartifact
-          ref: ${{ env.OPENARTIFACT_REF }}
-          path: .deps/openartifact
-          persist-credentials: false
-
-      - run: go mod edit -replace=github.com/openartifact/openartifact=./.deps/openartifact
 
       - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
@@ -137,16 +101,6 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-
-      - name: Use openartifact from source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: openartifact/openartifact
-          ref: ${{ env.OPENARTIFACT_REF }}
-          path: .deps/openartifact
-          persist-credentials: false
-
-      - run: go mod edit -replace=github.com/openartifact/openartifact=./.deps/openartifact
 
       - name: Install the Crossplane CLI
         run: |
