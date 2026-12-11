@@ -9,7 +9,12 @@ package generic
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
@@ -91,6 +96,30 @@ func Spec(params any, drop ...string) (map[string]any, error) {
 	return spec, nil
 }
 
+// SecretDigests is implemented by the Adapter of a kind with secret fields. The
+// server never returns a secret, so the controller keeps a keyed digest of each
+// secret it applied in the status of the managed resource and compares it with
+// the digest of the Secret's current value to detect rotation.
+type SecretDigests[T resource.Managed] interface {
+	// SecretDigests returns the recorded digests, by secret field path.
+	SecretDigests(cr T) map[string]string
+	// SetSecretDigests records the digests of cr.
+	SetSecretDigests(cr T, digests map[string]string)
+}
+
+// digest is a keyed digest of a secret value. The key is the UID of the managed
+// resource and the field, so equal secrets of different resources or fields
+// digest differently and a reader of the status cannot test a guessed value
+// against a precomputed table.
+func digest(cr resource.Managed, field, value string) string {
+	m := hmac.New(sha256.New, []byte(cr.GetUID()))
+	m.Write([]byte(field))
+	m.Write([]byte{0})
+	m.Write([]byte(value))
+
+	return hex.EncodeToString(m.Sum(nil))
+}
+
 // DropIn removes keys from every element of the list at spec[list], for
 // Crossplane-only keys (references, selectors) that live inside list entries.
 func DropIn(spec map[string]any, list string, keys ...string) {
@@ -140,8 +169,18 @@ type External[T resource.Managed] struct {
 	obs *declarative.Observation
 }
 
+// built is a manifest object together with the secrets it refers to.
+type built struct {
+	obj *declarative.Object
+	// secrets maps the environment variable a secret reference names to the
+	// value of the Secret key.
+	secrets map[string]string
+	// digests maps a secret field path to the digest of its value.
+	digests map[string]string
+}
+
 // object builds the manifest object of cr and resolves its Secret references.
-func (e *External[T]) object(ctx context.Context, cr T) (*declarative.Object, map[string]string, error) {
+func (e *External[T]) object(ctx context.Context, cr T) (*built, error) {
 	name := meta.GetExternalName(cr)
 	if name == "" {
 		name = cr.GetName()
@@ -149,10 +188,11 @@ func (e *External[T]) object(ctx context.Context, cr T) (*declarative.Object, ma
 
 	d, err := e.Adapter.Desired(cr, name)
 	if err != nil {
-		return nil, nil, errors.Wrap(err, errBuildObject)
+		return nil, errors.Wrap(err, errBuildObject)
 	}
 
 	secrets := make(map[string]string, len(d.Secrets))
+	digests := make(map[string]string, len(d.Secrets))
 	spec := d.Spec
 
 	if spec == nil {
@@ -166,15 +206,16 @@ func (e *External[T]) object(ctx context.Context, cr T) (*declarative.Object, ma
 
 		s := &corev1.Secret{}
 		if err := e.Kube.Get(ctx, types.NamespacedName{Namespace: cr.GetNamespace(), Name: sel.Name}, s); err != nil {
-			return nil, nil, errors.Wrap(err, errGetSecret)
+			return nil, errors.Wrap(err, errGetSecret)
 		}
 
 		v, ok := s.Data[sel.Key]
 		if !ok {
-			return nil, nil, errors.Errorf("%s: key %q not found in Secret %q", errGetSecret, sel.Key, sel.Name)
+			return nil, errors.Errorf("%s: key %q not found in Secret %q", errGetSecret, sel.Key, sel.Name)
 		}
 
 		secrets[env] = string(v)
+		digests[field] = digest(cr, field, string(v))
 	}
 
 	metadata := map[string]any{"name": d.Name}
@@ -189,33 +230,88 @@ func (e *External[T]) object(ctx context.Context, cr T) (*declarative.Object, ma
 		"spec":       spec,
 	})
 	if err != nil {
-		return nil, nil, errors.Wrap(err, errBuildObject)
+		return nil, errors.Wrap(err, errBuildObject)
 	}
 
 	obj, err := declarative.ParseObject(declarative.DefaultRegistry(), doc)
 	if err != nil {
-		return nil, nil, errors.Wrap(err, errBuildObject)
+		return nil, errors.Wrap(err, errBuildObject)
 	}
 
-	return obj, secrets, nil
+	return &built{obj: obj, secrets: secrets, digests: digests}, nil
 }
 
-func (e *External[T]) applier(secrets map[string]string) Applier {
+func (e *External[T]) applier(b *built) Applier {
 	return e.NewApplier(func(name string) (string, bool) {
-		v, ok := secrets[name]
+		v, ok := b.secrets[name]
 
 		return v, ok
 	})
 }
 
+// record stores the digests of the secrets just applied (or adopted) in the
+// status of cr.
+func (e *External[T]) record(cr T, digests map[string]string) {
+	if sd, ok := e.Adapter.(SecretDigests[T]); ok && len(digests) > 0 {
+		sd.SetSecretDigests(cr, digests)
+	}
+}
+
+// secretDrift reports the secret fields whose Secret value changed since it was
+// applied. A field with no recorded digest (a resource from before digests were
+// kept, or an imported one) is adopted: the server is assumed to hold the
+// current value, which is recorded without an update. Fields the server
+// reports as unset (changes carry them) are left alone, the update sets them.
+func (e *External[T]) secretDrift(cr T, b *built, changes []declarative.Change) []string {
+	sd, ok := e.Adapter.(SecretDigests[T])
+	if !ok || len(b.digests) == 0 {
+		return nil
+	}
+
+	recorded := sd.SecretDigests(cr)
+	pending := make(map[string]bool, len(changes))
+
+	for _, c := range changes {
+		pending[c.Path] = true
+	}
+
+	var rotated []string
+
+	adopted := maps.Clone(recorded)
+	if adopted == nil {
+		adopted = map[string]string{}
+	}
+
+	for field, now := range b.digests {
+		if pending[field] {
+			continue
+		}
+
+		switch was, known := recorded[field]; {
+		case !known:
+			adopted[field] = now
+		case was != now:
+			rotated = append(rotated, field)
+		}
+	}
+
+	if len(adopted) != len(recorded) {
+		sd.SetSecretDigests(cr, adopted)
+	}
+
+	slices.Sort(rotated)
+
+	return rotated
+}
+
 // Observe implements managed.TypedExternalClient.
 func (e *External[T]) Observe(ctx context.Context, cr T) (managed.ExternalObservation, error) {
-	obj, secrets, err := e.object(ctx, cr)
+	b, err := e.object(ctx, cr)
 	if err != nil {
 		return managed.ExternalObservation{}, err
 	}
 
-	obs, err := e.applier(secrets).Observe(ctx, obj)
+	obs, err := e.applier(b).Observe(ctx, b.obj)
 	if err != nil {
 		// A change to an immutable field comes with an observation. It stops
 		// the reconcile with the explanation, except for a resource that is
@@ -233,11 +329,23 @@ func (e *External[T]) Observe(ctx context.Context, cr T) (managed.ExternalObserv
 
 	e.Adapter.SetID(cr, obs.Live.ID)
 
+	// The server never returns a secret, so a changed Secret is compared with
+	// the digest of the value applied last.
+	rotated := e.secretDrift(cr, b, obs.Changes)
+
 	if !obs.UpToDate {
 		return managed.ExternalObservation{
 			ResourceExists:   true,
 			ResourceUpToDate: false,
-			Diff:             changedPaths(obs.Changes),
+			Diff:             changedPaths(obs.Changes) + rotatedNote(rotated),
+		}, nil
+	}
+
+	if len(rotated) > 0 {
+		return managed.ExternalObservation{
+			ResourceExists:   true,
+			ResourceUpToDate: false,
+			Diff:             "secret changed: " + strings.Join(rotated, ", "),
 		}, nil
 	}
 
@@ -255,16 +363,24 @@ func changedPaths(changes []declarative.Change) string {
 	return "changed: " + strings.Join(paths, ", ")
 }
 
+func rotatedNote(rotated []string) string {
+	if len(rotated) == 0 {
+		return ""
+	}
+
+	return "; secret changed: " + strings.Join(rotated, ", ")
+}
+
 // Create implements managed.TypedExternalClient.
 func (e *External[T]) Create(ctx context.Context, cr T) (managed.ExternalCreation, error) {
 	cr.SetConditions(xpv2.Creating())
 
-	obj, secrets, err := e.object(ctx, cr)
+	b, err := e.object(ctx, cr)
 	if err != nil {
 		return managed.ExternalCreation{}, err
 	}
 
-	id, err := e.applier(secrets).Create(ctx, obj)
+	id, err := e.applier(b).Create(ctx, b.obj)
 	if id != "" {
 		// A repository can exist while a follow-up step (quota, policies)
 		// failed; the next observation finds it and update completes it.
@@ -275,24 +391,26 @@ func (e *External[T]) Create(ctx context.Context, cr T) (managed.ExternalCreatio
 		return managed.ExternalCreation{}, errors.Wrap(err, errCreate)
 	}
 
+	e.record(cr, b.digests)
+
 	return managed.ExternalCreation{}, nil
 }
 
 // Update implements managed.TypedExternalClient.
 func (e *External[T]) Update(ctx context.Context, cr T) (managed.ExternalUpdate, error) {
-	obj, secrets, err := e.object(ctx, cr)
+	b, err := e.object(ctx, cr)
 	if err != nil {
 		return managed.ExternalUpdate{}, err
 	}
 
-	a := e.applier(secrets)
+	a := e.applier(b)
 
-	obs, err := e.observed(ctx, a, obj)
+	obs, err := e.observed(ctx, a, b.obj)
 	if err != nil {
 		return managed.ExternalUpdate{}, err
 	}
 
-	id, err := a.Update(ctx, obs, obj)
+	id, err := a.Update(ctx, withSecrets(obs, b), b.obj)
 	if id != "" {
 		e.Adapter.SetID(cr, id)
 	}
@@ -301,21 +419,56 @@ func (e *External[T]) Update(ctx context.Context, cr T) (managed.ExternalUpdate,
 		return managed.ExternalUpdate{}, errors.Wrap(err, errUpdate)
 	}
 
+	e.record(cr, b.digests)
+
 	return managed.ExternalUpdate{}, nil
+}
+
+// withSecrets returns obs with a change for every secret field it lacks, so an
+// update sends the current value of each referenced Secret. That applies a
+// rotation, which the server's own comparison cannot see, and keeps the server
+// from dropping a stored secret when another field of the object moves (a
+// proxy repository that changes origin forgets its upstream password).
+func withSecrets(obs *declarative.Observation, b *built) *declarative.Observation {
+	if obs == nil {
+		return obs
+	}
+
+	have := make(map[string]bool, len(obs.Changes))
+	for _, c := range obs.Changes {
+		have[c.Path] = true
+	}
+
+	var extra []declarative.Change
+
+	for _, field := range slices.Sorted(maps.Keys(b.digests)) {
+		if !have[field] {
+			extra = append(extra, declarative.Change{Path: field, New: declarative.SecretRef{Env: secretEnv(field)}, Secret: true})
+		}
+	}
+
+	if len(extra) == 0 {
+		return obs
+	}
+
+	cp := *obs
+	cp.Changes = append(slices.Clone(obs.Changes), extra...)
+
+	return &cp
 }
 
 // Delete implements managed.TypedExternalClient.
 func (e *External[T]) Delete(ctx context.Context, cr T) (managed.ExternalDelete, error) {
 	cr.SetConditions(xpv2.Deleting())
 
-	obj, secrets, err := e.object(ctx, cr)
+	b, err := e.object(ctx, cr)
 	if err != nil {
 		return managed.ExternalDelete{}, err
 	}
 
-	a := e.applier(secrets)
+	a := e.applier(b)
 
-	obs, err := e.observed(ctx, a, obj)
+	obs, err := e.observed(ctx, a, b.obj)
 	if err != nil {
 		return managed.ExternalDelete{}, err
 	}

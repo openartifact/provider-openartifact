@@ -459,6 +459,14 @@ spec:
                   id:
                     description: ID of the repository on the server.
                     type: string
+                  secretDigests:
+                    additionalProperties:
+                      type: string
+                    description: |-
+                      SecretDigests holds, per secret field, a keyed digest of the Secret
+                      value last applied to the server. The provider compares it with the
+                      current value to detect a rotation; the value itself is never stored.
+                    type: object
                 type: object
               conditions:
                 description: Conditions of the resource.

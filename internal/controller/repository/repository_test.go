@@ -6,6 +6,8 @@ package repository
 
 import (
 	"context"
+	"slices"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
@@ -111,5 +113,155 @@ func TestRepositoryMissingSecretKeyFailsBeforeTheServerIsCalled(t *testing.T) {
 
 	if len(a.Calls) != 0 {
 		t.Errorf("the server was called: %v", a.Ops())
+	}
+}
+
+func rotationKube(password string) *fake.ClientBuilder {
+	return fake.NewClientBuilder().WithObjects(&corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Name: "upstream", Namespace: "ns"},
+		Data:       map[string][]byte{"password": []byte(password)},
+	})
+}
+
+func upToDate() *declarative.Observation {
+	return &declarative.Observation{Exists: true, UpToDate: true, Live: &declarative.Live{ID: "id-1"}}
+}
+
+func TestRepositoryCreateRecordsADigestNotTheSecret(t *testing.T) {
+	t.Parallel()
+
+	cr := secretCR()
+	a := &generictest.Applier{ID: "id-1"}
+
+	if _, err := generictest.External(Adapter{}, rotationKube("s3cret").Build(), a).Create(context.Background(), cr); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	got := cr.Status.AtProvider.SecretDigests["upstream_password"]
+	if got == "" || strings.Contains(got, "s3cret") {
+		t.Errorf("digest = %q, want a digest that does not contain the secret", got)
+	}
+}
+
+func TestRepositoryRotatedSecretIsDriftAndUpdateSendsIt(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	cr := secretCR()
+
+	// Applied once with the old password.
+	if _, err := generictest.External(Adapter{}, rotationKube("old").Build(), &generictest.Applier{ID: "id-1"}).Create(ctx, cr); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	applied := cr.Status.AtProvider.SecretDigests["upstream_password"]
+
+	// Unchanged secret: up to date.
+	a := &generictest.Applier{Observation: upToDate()}
+
+	obs, err := generictest.External(Adapter{}, rotationKube("old").Build(), a).Observe(ctx, cr)
+	if err != nil || !obs.ResourceUpToDate {
+		t.Fatalf("Observe with the same secret = %+v, %v; want up to date", obs, err)
+	}
+
+	// Rotated secret: the server reports nothing, the controller must.
+	a = &generictest.Applier{Observation: upToDate(), ID: "id-1"}
+	ext := generictest.External(Adapter{}, rotationKube("new").Build(), a)
+
+	obs, err = ext.Observe(ctx, cr)
+	if err != nil || !obs.ResourceExists || obs.ResourceUpToDate || !strings.Contains(obs.Diff, "upstream_password") {
+		t.Fatalf("Observe after rotation = %+v, %v; want out of date naming upstream_password", obs, err)
+	}
+
+	if _, err := ext.Update(ctx, cr); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	if len(a.Observed.Changes) != 1 || a.Observed.Changes[0].Path != "upstream_password" || !a.Observed.Changes[0].Secret {
+		t.Errorf("update changes = %+v, want the upstream_password secret", a.Observed.Changes)
+	}
+
+	if v, ok := a.Lookup(a.Observed.Changes[0].New.(declarative.SecretRef).Env); !ok || v != "new" {
+		t.Errorf("secret behind the change = %q, %v; want the rotated value", v, ok)
+	}
+
+	if now := cr.Status.AtProvider.SecretDigests["upstream_password"]; now == applied || now == "" {
+		t.Errorf("digest = %q after the update, want the digest of the new value (was %q)", now, applied)
+	}
+
+	// The next reconcile is quiet again.
+	a = &generictest.Applier{Observation: upToDate()}
+
+	if obs, err := generictest.External(Adapter{}, rotationKube("new").Build(), a).Observe(ctx, cr); err != nil || !obs.ResourceUpToDate {
+		t.Fatalf("Observe after the update = %+v, %v; want up to date", obs, err)
+	}
+}
+
+func TestRepositoryWithoutADigestAdoptsTheCurrentSecret(t *testing.T) {
+	t.Parallel()
+
+	cr := secretCR()
+	a := &generictest.Applier{Observation: upToDate()}
+
+	obs, err := generictest.External(Adapter{}, rotationKube("s3cret").Build(), a).Observe(context.Background(), cr)
+	if err != nil || !obs.ResourceUpToDate {
+		t.Fatalf("Observe = %+v, %v; want up to date: nothing is known to have changed", obs, err)
+	}
+
+	if cr.Status.AtProvider.SecretDigests["upstream_password"] == "" {
+		t.Error("the current secret was not recorded")
+	}
+}
+
+func TestRepositoryUnsetSecretOnTheServerIsNotAdopted(t *testing.T) {
+	t.Parallel()
+
+	cr := secretCR()
+	a := &generictest.Applier{Observation: &declarative.Observation{
+		Exists: true, Live: &declarative.Live{ID: "id-1"},
+		Changes: []declarative.Change{{Path: "upstream_password", Secret: true}},
+	}}
+
+	if _, err := generictest.External(Adapter{}, rotationKube("s3cret").Build(), a).Observe(context.Background(), cr); err != nil {
+		t.Fatal(err)
+	}
+
+	if d := cr.Status.AtProvider.SecretDigests; len(d) != 0 {
+		t.Errorf("digests = %v, want none: the server holds no password to adopt", d)
+	}
+}
+
+func TestRepositoryUpdateAlwaysSendsTheSecret(t *testing.T) {
+	t.Parallel()
+
+	// A change to another field must carry the password too, or the server
+	// drops the stored one when the proxy moves to another origin.
+	live := &declarative.Observation{
+		Exists: true, Live: &declarative.Live{ID: "id-1"},
+		Changes: []declarative.Change{{Path: "upstream_url", New: "https://other.example.com"}},
+	}
+	a := &generictest.Applier{Observation: live, ID: "id-1"}
+	ext := generictest.External(Adapter{}, rotationKube("s3cret").Build(), a)
+	cr := secretCR()
+
+	if _, err := ext.Observe(context.Background(), cr); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := ext.Update(context.Background(), cr); err != nil {
+		t.Fatal(err)
+	}
+
+	paths := make([]string, 0, len(a.Observed.Changes))
+	for _, c := range a.Observed.Changes {
+		paths = append(paths, c.Path)
+	}
+
+	if !slices.Equal(paths, []string{"upstream_url", "upstream_password"}) {
+		t.Errorf("update changes = %v, want the URL and the password", paths)
+	}
+
+	if len(live.Changes) != 1 {
+		t.Error("the observation of Observe was modified")
 	}
 }

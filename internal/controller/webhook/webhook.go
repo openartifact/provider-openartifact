@@ -66,3 +66,13 @@ func (Adapter) Desired(cr *v1alpha1.Webhook, name string) (generic.Desired, erro
 
 // SetID implements generic.Adapter.
 func (Adapter) SetID(cr *v1alpha1.Webhook, id string) { cr.Status.AtProvider.ID = id }
+
+// SecretDigests implements generic.SecretDigests.
+func (Adapter) SecretDigests(cr *v1alpha1.Webhook) map[string]string {
+	return cr.Status.AtProvider.SecretDigests
+}
+
+// SetSecretDigests implements generic.SecretDigests.
+func (Adapter) SetSecretDigests(cr *v1alpha1.Webhook, digests map[string]string) {
+	cr.Status.AtProvider.SecretDigests = digests
+}

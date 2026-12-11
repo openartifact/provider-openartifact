@@ -118,9 +118,28 @@ These fields name a key of a Secret in the resource's namespace:
 | `SSOProvider.oidc_config.client_secret_secret_ref` | `oidc_config.client_secret` |
 
 The value is read when the provider talks to the server and is never written to the resource,
-its status or events. The provider does not read a secret back from the server, so
-**changing the value in the Secret is not detected as drift**: it is applied the next time
-something else about the object changes.
+its status or events.
+
+**Rotation is detected as drift.** The server never returns a secret, so the provider keeps, in
+`status.atProvider.secretDigests`, a keyed digest (HMAC-SHA256 keyed by the resource UID and
+the field) of the value it last applied, and compares it with the digest of the Secret's current
+value on every reconcile. A changed Secret makes the resource out of date (the `Diff` in the
+logs says `secret changed: <field>`) and the next update sends the new value. This works for
+any of the Secrets above, not only after another change.
+
+- An update always sends the current value of every referenced Secret, along with whatever else
+  changed. A proxy repository that moves to another origin therefore keeps its upstream password.
+- A resource that has no digest yet (created before digests were kept, or imported with the
+  `Observe` management policy) adopts the current Secret value: the provider assumes the server
+  already holds it and records its digest without writing. A rotation made between the upgrade and
+  the first reconcile is therefore not seen; touch the Secret again, or edit the resource, to
+  apply it.
+- If the server reports that no secret is set, the resource is out of date regardless and the
+  update sets it.
+- Changing which Secret or key is referenced is detected the same way as a rotation, because the
+  digest is of the value.
+- The Secret itself is not watched: a rotation is noticed at the next poll
+  (`--poll`, one minute by default), not instantly.
 
 ### Management policies
 

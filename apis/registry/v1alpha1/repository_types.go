@@ -188,6 +188,11 @@ type RepositoryParameters struct {
 type RepositoryObservation struct {
 	// ID of the repository on the server.
 	ID string `json:"id,omitempty"`
+
+	// SecretDigests holds, per secret field, a keyed digest of the Secret
+	// value last applied to the server. The provider compares it with the
+	// current value to detect a rotation; the value itself is never stored.
+	SecretDigests map[string]string `json:"secretDigests,omitempty"`
 }
 
 // A RepositorySpec defines the desired state of a Repository.

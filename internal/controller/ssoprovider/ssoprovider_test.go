@@ -96,3 +96,35 @@ func TestSSOProviderClientSecretComesFromTheSecret(t *testing.T) {
 		t.Error("the Crossplane secret reference reached the manifest")
 	}
 }
+
+func TestSSOProviderRotatedClientSecretIsDrift(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	kube := func(secret string) *fake.ClientBuilder {
+		return fake.NewClientBuilder().WithObjects(&corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "okta", Namespace: "ns"},
+			Data:       map[string][]byte{"client-secret": []byte(secret)},
+		})
+	}
+
+	cr := newCR()
+	if _, err := generictest.External(Adapter{}, kube("old").Build(), &generictest.Applier{ID: "id-1"}).Create(ctx, cr); err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+
+	a := &generictest.Applier{ID: "id-1", Observation: &declarative.Observation{Exists: true, UpToDate: true, Live: &declarative.Live{ID: "id-1"}}}
+	ext := generictest.External(Adapter{}, kube("new").Build(), a)
+
+	if obs, err := ext.Observe(ctx, cr); err != nil || obs.ResourceUpToDate {
+		t.Fatalf("Observe = %+v, %v; want drift for the rotated client secret", obs, err)
+	}
+
+	if _, err := ext.Update(ctx, cr); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	if len(a.Observed.Changes) != 1 || a.Observed.Changes[0].Path != "oidc_config.client_secret" {
+		t.Errorf("update changes = %+v, want oidc_config.client_secret", a.Observed.Changes)
+	}
+}
