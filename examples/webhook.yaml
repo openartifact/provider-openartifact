@@ -17,7 +17,8 @@ spec:
   forProvider:
     repository_ref:
       name: maven-releases
-    url: https://ci.example.com/hooks/openartifact
+    # The server resolves the host when the webhook is created.
+    url: https://example.com/hooks/openartifact
     secret_secret_ref:
       name: notify-ci-webhook
       key: secret
