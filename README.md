@@ -161,7 +161,19 @@ make test
 make lint       # golangci-lint
 make xpkg       # runtime image (podman or docker) embedded into a Crossplane package
 make reviewable # generate + lint + test
+make e2e        # end-to-end test on a kind cluster, see below
 ```
+
+`make e2e` (`hack/e2e.sh`) builds the package, creates a kind cluster, installs Crossplane v2
+with helm and the package from a registry in the cluster, runs an OpenArtifact server with
+Postgres (`OPENARTIFACT_IMAGE`, default the latest tested release), applies every file in
+`examples/`, and checks that the objects are on the server, that a field changed in
+Kubernetes and a change made on the server are corrected, that a rotated Secret is applied,
+and that deleting the resources deletes the objects. It needs kind, kubectl, helm, the
+Crossplane CLI, curl, openssl and podman or docker; `KEEP=1` leaves the cluster running and
+`make e2e-clean` removes it. With rootless podman, run it under
+`systemd-run --user --scope -p Delegate=yes`, which kind requires. In CI the `e2e` workflow runs
+it nightly and on demand, not on pull requests.
 
 To release, push a `vMAJOR.MINOR.PATCH` tag (`-rc.1` style suffixes become pre-releases) on
 `main`. The `Release` workflow pushes the signed multi-arch package to

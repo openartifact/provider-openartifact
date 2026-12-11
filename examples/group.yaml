@@ -13,7 +13,8 @@ spec:
     name: default
   forProvider:
     description: May publish releases
-    # Names of users, plus service accounts through references.
-    members: [alice]
+    # Names of users that exist on the server (admin is the first administrator),
+    # plus service accounts through references.
+    members: [admin]
     service_account_refs:
       - name: ci-bot

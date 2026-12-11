@@ -65,10 +65,25 @@ image: build ## Build the runtime image for the host platform.
 .PHONY: xpkg
 xpkg: image ## Build the Crossplane package (provider-openartifact-<version>.xpkg).
 	mkdir -p $(OUTPUT_DIR)/xpkg
+	rm -f $(OUTPUT_DIR)/xpkg/runtime.tar
 	$(CONTAINER_TOOL) save $(IMAGE):$(VERSION) -o $(OUTPUT_DIR)/xpkg/runtime.tar
 	$(CROSSPLANE) xpkg build --package-root=package --examples-root=examples \
 		--embed-runtime-image-tarball=$(OUTPUT_DIR)/xpkg/runtime.tar \
 		-o $(OUTPUT_DIR)/xpkg/$(PROJECT_NAME)-$(VERSION).xpkg
+
+# End-to-end test on a kind cluster: needs kind, kubectl, helm, crossplane, curl,
+# openssl and podman or docker (hack/e2e.sh). KEEP=1 leaves the cluster running.
+E2E_VERSION ?= e2e
+
+.PHONY: e2e
+e2e: ## Run the end-to-end test on a kind cluster against a real OpenArtifact server.
+	$(MAKE) xpkg VERSION=$(E2E_VERSION) PLATFORMS=linux_$(shell go env GOARCH)
+	XPKG=$(OUTPUT_DIR)/xpkg/$(PROJECT_NAME)-$(E2E_VERSION).xpkg RUNTIME_IMAGE=$(IMAGE):$(E2E_VERSION) \
+		CONTAINER_TOOL=$(CONTAINER_TOOL) E2E_KEEP=$(KEEP) hack/e2e.sh
+
+.PHONY: e2e-clean
+e2e-clean: ## Remove the kind cluster of the end-to-end test.
+	CONTAINER_TOOL=$(CONTAINER_TOOL) hack/e2e.sh down
 
 .PHONY: run
 run: ## Run the provider out of cluster against the current kubeconfig context.
