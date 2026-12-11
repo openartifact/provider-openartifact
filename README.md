@@ -27,7 +27,17 @@ spec:
   package: ghcr.io/openartifact/provider-openartifact:v0.1.0
 ```
 
-It needs Crossplane v2 (managed resources are namespaced).
+It needs Crossplane v2 (managed resources are namespaced). Packages are built for
+`linux/amd64` and `linux/arm64`, signed with cosign (keyless) and carry a build provenance
+attestation. To verify one before installing it:
+
+```sh
+cosign verify ghcr.io/openartifact/provider-openartifact:v0.1.0 \
+  --certificate-identity-regexp '^https://github.com/openartifact/provider-openartifact/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+gh attestation verify oci://ghcr.io/openartifact/provider-openartifact:v0.1.0 \
+  --owner openartifact
+```
 
 ## Connect to a server
 
@@ -111,6 +121,11 @@ make lint       # golangci-lint
 make xpkg       # runtime image (podman or docker) embedded into a Crossplane package
 make reviewable # generate + lint + test
 ```
+
+To release, push a `vMAJOR.MINOR.PATCH` tag (`-rc.1` style suffixes become pre-releases) on
+`main`. The `Release` workflow pushes the signed multi-arch package to
+`ghcr.io/openartifact/provider-openartifact:<tag>` and creates the GitHub release with the
+per-architecture `.xpkg` files.
 
 ## License
 

@@ -1,0 +1,135 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Publishes the Crossplane package on a version tag (v1.2.3, v1.2.3-rc.1):
+#   ghcr.io/openartifact/provider-openartifact:<tag>  multi-arch (amd64, arm64)
+# The package index is signed with cosign (keyless) and carries a SLSA build
+# provenance attestation; the per-arch .xpkg files are attached to the GitHub
+# release. Verify with:
+#   cosign verify ghcr.io/openartifact/provider-openartifact:<tag> \
+#     --certificate-identity-regexp '^https://github.com/openartifact/provider-openartifact/' \
+#     --certificate-oidc-issuer https://token.actions.githubusercontent.com
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.27.5"
+  CROSSPLANE_VERSION: "v2.5.0"
+  PACKAGE: ghcr.io/openartifact/provider-openartifact
+
+jobs:
+  release:
+    name: build, push and sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # create the GitHub release
+      packages: write # push to ghcr.io
+      id-token: write # keyless cosign signing + provenance attestation
+      attestations: write # store the build-provenance attestation
+    env:
+      VERSION: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag is a semver version
+        run: |
+          [[ "${VERSION}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+            echo "::error::tag ${VERSION} is not vMAJOR.MINOR.PATCH[-PRERELEASE]"; exit 1; }
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false # no cache restore in a job that holds write tokens
+
+      - name: Install the Crossplane CLI
+        run: |
+          curl -sL https://raw.githubusercontent.com/crossplane/crossplane/main/install.sh | XP_VERSION="${CROSSPLANE_VERSION}" sh
+          sudo mv crossplane /usr/local/bin/
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build the provider binaries
+        run: make build VERSION="${VERSION}" PLATFORMS="linux_amd64 linux_arm64"
+
+      # The Dockerfile only copies the prebuilt binary, so no emulation is needed.
+      - name: Build one package per architecture
+        run: |
+          mkdir -p _output/xpkg
+          for arch in amd64 arm64; do
+            docker buildx build --platform "linux/${arch}" \
+              -f cluster/images/provider-openartifact/Dockerfile \
+              -t "provider-openartifact:${VERSION}-${arch}" \
+              --output "type=docker,dest=_output/xpkg/runtime-${arch}.tar" .
+            crossplane xpkg build --package-root=package --examples-root=examples \
+              --embed-runtime-image-tarball="_output/xpkg/runtime-${arch}.tar" \
+              -o "_output/xpkg/provider-openartifact-${VERSION}-${arch}.xpkg"
+          done
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push the multi-arch package
+        id: push
+        run: |
+          crossplane xpkg push \
+            -f "_output/xpkg/provider-openartifact-${VERSION}-amd64.xpkg,_output/xpkg/provider-openartifact-${VERSION}-arm64.xpkg" \
+            "${PACKAGE}:${VERSION}"
+          digest=$(docker buildx imagetools inspect "${PACKAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)
+          [[ "${digest}" == sha256:* ]] || { echo "::error::no digest for ${PACKAGE}:${VERSION}"; exit 1; }
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Sign the package digest (cosign keyless)
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${PACKAGE}@${DIGEST}"
+
+      - name: Attest package build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.PACKAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          prerelease=()
+          [[ "${VERSION}" == *-* ]] && prerelease=(--prerelease)
+          cat > _output/notes.md <<EOF
+          Install:
+
+          \`\`\`yaml
+          apiVersion: pkg.crossplane.io/v1
+          kind: Provider
+          metadata:
+            name: provider-openartifact
+          spec:
+            package: ${PACKAGE}:${VERSION}
+          \`\`\`
+
+          Package digest: \`${DIGEST}\`
+          EOF
+          gh release create "${VERSION}" --verify-tag --generate-notes "${prerelease[@]}" \
+            --notes-file _output/notes.md \
+            _output/xpkg/provider-openartifact-"${VERSION}"-*.xpkg
