@@ -57,7 +57,8 @@ type Desired struct {
 	Meta map[string]any
 	// Spec is the manifest spec, in the field names of openartifact.io/v1.
 	Spec map[string]any
-	// Secrets maps a spec field to the Secret key holding its value.
+	// Secrets maps a spec field, as a dotted path for a nested one
+	// (oidc_config.client_secret), to the Secret key holding its value.
 	Secrets map[string]xpv2.LocalSecretKeySelector
 }
 
@@ -88,6 +89,44 @@ func Spec(params any, drop ...string) (map[string]any, error) {
 	}
 
 	return spec, nil
+}
+
+// DropIn removes keys from every element of the list at spec[list], for
+// Crossplane-only keys (references, selectors) that live inside list entries.
+func DropIn(spec map[string]any, list string, keys ...string) {
+	entries, _ := spec[list].([]any)
+	for _, e := range entries {
+		if m, ok := e.(map[string]any); ok {
+			for _, k := range keys {
+				delete(m, k)
+			}
+		}
+	}
+}
+
+// secretEnv names the environment variable that serves the secret of a spec
+// field path to the declarative engine.
+func secretEnv(field string) string {
+	return "OA_SECRET_" + strings.ToUpper(strings.ReplaceAll(field, ".", "_"))
+}
+
+// setPath sets the value at a dotted path of spec, creating the objects on the
+// way.
+func setPath(spec map[string]any, path string, v any) {
+	head, rest, nested := strings.Cut(path, ".")
+	if !nested {
+		spec[head] = v
+
+		return
+	}
+
+	child, ok := spec[head].(map[string]any)
+	if !ok {
+		child = map[string]any{}
+		spec[head] = child
+	}
+
+	setPath(child, rest, v)
 }
 
 // External is the managed.TypedExternalClient of one managed resource kind.
@@ -121,9 +160,9 @@ func (e *External[T]) object(ctx context.Context, cr T) (*declarative.Object, ma
 	}
 
 	for field, sel := range d.Secrets {
-		env := "OA_SECRET_" + strings.ToUpper(field)
+		env := secretEnv(field)
 
-		spec[field] = map[string]any{"secretRef": map[string]any{"env": env}}
+		setPath(spec, field, map[string]any{"secretRef": map[string]any{"env": env}})
 
 		s := &corev1.Secret{}
 		if err := e.Kube.Get(ctx, types.NamespacedName{Namespace: cr.GetNamespace(), Name: sel.Name}, s); err != nil {

@@ -12,9 +12,13 @@ import (
 
 	"github.com/openartifact/provider-openartifact/internal/controller/config"
 	"github.com/openartifact/provider-openartifact/internal/controller/group"
+	"github.com/openartifact/provider-openartifact/internal/controller/oidctrustpolicy"
 	"github.com/openartifact/provider-openartifact/internal/controller/permissiontarget"
+	"github.com/openartifact/provider-openartifact/internal/controller/project"
 	"github.com/openartifact/provider-openartifact/internal/controller/repository"
 	"github.com/openartifact/provider-openartifact/internal/controller/serviceaccount"
+	"github.com/openartifact/provider-openartifact/internal/controller/ssoprovider"
+	"github.com/openartifact/provider-openartifact/internal/controller/webhook"
 )
 
 // SetupGated creates all controllers with safe-start support and adds them to
@@ -26,6 +30,10 @@ func SetupGated(mgr ctrl.Manager, o controller.Options) error {
 		serviceaccount.SetupGated,
 		group.SetupGated,
 		permissiontarget.SetupGated,
+		webhook.SetupGated,
+		ssoprovider.SetupGated,
+		project.SetupGated,
+		oidctrustpolicy.SetupGated,
 	} {
 		if err := setup(mgr, o); err != nil {
 			return err

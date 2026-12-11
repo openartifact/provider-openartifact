@@ -56,7 +56,7 @@ func TestExamplesMatchTheAPI(t *testing.T) {
 		}
 	}
 
-	if checked < 8 {
+	if checked < 12 {
 		t.Errorf("decoded %d documents, want every managed resource and config example", checked)
 	}
 }

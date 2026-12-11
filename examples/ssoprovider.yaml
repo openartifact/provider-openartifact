@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Sign-in with an OIDC identity provider. The client secret is read from a
+# Secret in the resource's namespace. The kind cannot change after creation.
+apiVersion: access.openartifact.crossplane.io/v1alpha1
+kind: SSOProvider
+metadata:
+  name: okta
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    kind: oidc
+    display_name: Okta
+    oidc_config:
+      issuer: https://example.okta.com
+      client_id: openartifact
+      client_secret_secret_ref:
+        name: okta-credentials
+        key: client-secret
+      scopes: [openid, email, profile, groups]
+    group_mapping:
+      Engineering: release-engineers
+    auto_provision_users: true

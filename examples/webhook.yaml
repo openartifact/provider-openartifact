@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# A webhook of one repository. The signing secret is read from a Secret in the
+# resource's namespace and is never stored on the resource. Leave repository_ref
+# out for a global webhook. The repository cannot change after creation.
+apiVersion: registry.openartifact.crossplane.io/v1alpha1
+kind: Webhook
+metadata:
+  name: notify-ci
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    repository_ref:
+      name: maven-releases
+    url: https://ci.example.com/hooks/openartifact
+    secret_secret_ref:
+      name: notify-ci-webhook
+      key: secret
+    events: [artifact.uploaded, artifact.deleted]
+    payload_format: openartifact
+    max_retries: 3
+    timeout_seconds: 10

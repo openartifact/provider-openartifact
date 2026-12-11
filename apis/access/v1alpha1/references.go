@@ -74,3 +74,25 @@ func (mg *PermissionTarget) ResolveReferences(ctx context.Context, c client.Read
 
 	return nil
 }
+
+// ResolveReferences of this OIDCTrustPolicy.
+func (mg *OIDCTrustPolicy) ResolveReferences(ctx context.Context, c client.Reader) error {
+	p := &mg.Spec.ForProvider
+
+	rsp, err := reference.NewAPINamespacedResolver(c, mg).Resolve(ctx, reference.NamespacedResolutionRequest{
+		CurrentValue: p.ServiceAccount,
+		Reference:    p.ServiceAccountRef,
+		Selector:     p.ServiceAccountSelector,
+		To:           reference.To{Managed: &ServiceAccount{}, List: &ServiceAccountList{}},
+		Extract:      reference.ExternalName(),
+		Namespace:    mg.GetNamespace(),
+	})
+	if err != nil {
+		return errors.Wrap(err, "service_account")
+	}
+
+	p.ServiceAccount = rsp.ResolvedValue
+	p.ServiceAccountRef = rsp.ResolvedReference
+
+	return nil
+}

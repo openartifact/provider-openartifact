@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Lets GitHub Actions workflows of one organization exchange their OIDC token
+# for a short-lived OpenArtifact token of the ci-bot service account.
+apiVersion: access.openartifact.crossplane.io/v1alpha1
+kind: OIDCTrustPolicy
+metadata:
+  name: github-actions
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    issuer: https://token.actions.githubusercontent.com
+    audience: openartifact
+    conditions:
+      - claim: repository
+        patterns: ["my-org/*"]
+    service_account_ref:
+      name: ci-bot
+    token_ttl_seconds: 600
+    token_kind: deploy
