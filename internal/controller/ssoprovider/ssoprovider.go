@@ -66,3 +66,13 @@ func (Adapter) Desired(cr *v1alpha1.SSOProvider, name string) (generic.Desired, 
 
 // SetID implements generic.Adapter.
 func (Adapter) SetID(cr *v1alpha1.SSOProvider, id string) { cr.Status.AtProvider.ID = id }
+
+// SecretDigests implements generic.SecretDigests.
+func (Adapter) SecretDigests(cr *v1alpha1.SSOProvider) map[string]string {
+	return cr.Status.AtProvider.SecretDigests
+}
+
+// SetSecretDigests implements generic.SecretDigests.
+func (Adapter) SetSecretDigests(cr *v1alpha1.SSOProvider, digests map[string]string) {
+	cr.Status.AtProvider.SecretDigests = digests
+}

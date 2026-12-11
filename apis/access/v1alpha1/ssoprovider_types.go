@@ -166,6 +166,11 @@ type SSOProviderParameters struct {
 type SSOProviderObservation struct {
 	// ID of the provider on the server.
 	ID string `json:"id,omitempty"`
+
+	// SecretDigests holds, per secret field, a keyed digest of the Secret
+	// value last applied to the server. The provider compares it with the
+	// current value to detect a rotation; the value itself is never stored.
+	SecretDigests map[string]string `json:"secretDigests,omitempty"`
 }
 
 // An SSOProviderSpec defines the desired state of an SSOProvider.

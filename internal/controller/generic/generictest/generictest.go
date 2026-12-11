@@ -219,7 +219,9 @@ func Lifecycle[T resource.Managed](t *testing.T, adapter generic.Adapter[T], kub
 			t.Errorf("operations = %v, want [observe update]: Update must reuse the observation", got)
 		}
 
-		if a.Observed != live {
+		// A kind with secrets gets them added to the changes, so compare the
+		// observed object rather than the observation itself.
+		if a.Observed.Live != live.Live {
 			t.Error("Update was not handed the observation of this reconcile")
 		}
 	})
