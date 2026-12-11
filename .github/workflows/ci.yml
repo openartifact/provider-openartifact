@@ -25,9 +25,8 @@ env:
   # Until a release that contains it is required in go.mod, go.mod carries a
   # replace to a local checkout; CI redirects it to this ref (see "Use
   # openartifact from source"). Drop the variable and the step together with the
-  # replace. pkg/declarative is in openartifact/openartifact#582 and is not on
-  # main yet: switch the ref to main once it has merged.
-  OPENARTIFACT_REF: refactor/pkg-declarative
+  # replace.
+  OPENARTIFACT_REF: main
 
 jobs:
   go:
