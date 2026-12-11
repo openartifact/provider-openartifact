@@ -18,15 +18,16 @@ permissions:
   contents: read
 
 env:
-  GO_VERSION: "1.27.4"
+  GO_VERSION: "1.27.5"
   GOLANGCI_LINT_VERSION: "v2.15.0"
   CROSSPLANE_VERSION: "v2.5.0"
   # The provider builds against pkg/declarative of openartifact/openartifact.
   # Until a release that contains it is required in go.mod, go.mod carries a
   # replace to a local checkout; CI redirects it to this ref (see "Use
   # openartifact from source"). Drop the variable and the step together with the
-  # replace.
-  OPENARTIFACT_REF: main
+  # replace. pkg/declarative is in openartifact/openartifact#582 and is not on
+  # main yet: switch the ref to main once it has merged.
+  OPENARTIFACT_REF: refactor/pkg-declarative
 
 jobs:
   go:

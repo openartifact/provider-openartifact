@@ -5,7 +5,10 @@
 # Authenticate by exchanging the provider pod's projected Kubernetes
 # service-account token for an OpenArtifact token (POST /api/v1/auth/oidc/exchange).
 # Needs the runtime config in deploymentruntimeconfig-oidc.yaml and an OIDC trust
-# policy on the server that matches the service account.
+# policy on the server that matches the service account. The policy must have
+# token_kind: access (a server with openartifact/openartifact#583): the default,
+# deploy, issues tokens that cannot call the management API. The service account
+# of the policy needs a permission target with the manage action.
 apiVersion: openartifact.crossplane.io/v1alpha1
 kind: ClusterProviderConfig
 metadata:
