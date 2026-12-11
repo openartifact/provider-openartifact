@@ -1,0 +1,59 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# A hosted Maven repository.
+apiVersion: registry.openartifact.crossplane.io/v1alpha1
+kind: Repository
+metadata:
+  name: maven-releases
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    project: platform
+    format: maven
+    repo_type: hosted
+    description: Release artifacts
+---
+# A proxy of Maven Central. The upstream password comes from a Secret in the
+# resource's namespace.
+apiVersion: registry.openartifact.crossplane.io/v1alpha1
+kind: Repository
+metadata:
+  name: maven-central
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    project: platform
+    format: maven
+    repo_type: proxy
+    upstream_url: https://repo1.maven.org/maven2
+    upstream_username: robot
+    upstream_password_secret_ref:
+      name: maven-central-credentials
+      key: password
+    cache_ttl_seconds: 3600
+---
+# A group repository: member_repos is filled from the referenced repositories.
+apiVersion: registry.openartifact.crossplane.io/v1alpha1
+kind: Repository
+metadata:
+  name: maven-all
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    project: platform
+    format: maven
+    repo_type: group
+    member_repos_refs:
+      - name: maven-releases
+      - name: maven-central

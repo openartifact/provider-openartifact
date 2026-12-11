@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Authenticate by exchanging the provider pod's projected Kubernetes
+# service-account token for an OpenArtifact token (POST /api/v1/auth/oidc/exchange).
+# Needs the runtime config in deploymentruntimeconfig-oidc.yaml and an OIDC trust
+# policy on the server that matches the service account.
+apiVersion: openartifact.crossplane.io/v1alpha1
+kind: ClusterProviderConfig
+metadata:
+  name: oidc
+spec:
+  endpoint: https://artifacts.example.com
+  credentials:
+    source: OIDC
+    oidc:
+      policy: crossplane
+      tokenFile: /var/run/secrets/tokens/openartifact/token

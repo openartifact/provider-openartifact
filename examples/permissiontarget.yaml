@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+apiVersion: access.openartifact.crossplane.io/v1alpha1
+kind: PermissionTarget
+metadata:
+  name: maven-publish
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    # Both patterns are regular expressions that must match the whole value.
+    repository_filter: maven-.*
+    path_pattern: .*
+    actions: [read, write]
+    assignments:
+      service_account_refs:
+        - name: ci-bot
+      group_refs:
+        - name: release-engineers

@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+apiVersion: pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-openartifact
+spec:
+  package: ghcr.io/openartifact/provider-openartifact:v0.1.0
+  # runtimeConfigRef:
+  #   name: openartifact-oidc

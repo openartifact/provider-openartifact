@@ -1,0 +1,158 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  GO_VERSION: "1.27.4"
+  GOLANGCI_LINT_VERSION: "v2.15.0"
+  CROSSPLANE_VERSION: "v2.5.0"
+  # The provider builds against pkg/declarative of openartifact/openartifact.
+  # Until a release that contains it is required in go.mod, go.mod carries a
+  # replace to a local checkout; CI redirects it to this ref (see "Use
+  # openartifact from source"). Drop the variable and the step together with the
+  # replace.
+  OPENARTIFACT_REF: main
+
+jobs:
+  go:
+    name: build / vet / test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Use openartifact from source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openartifact/openartifact
+          ref: ${{ env.OPENARTIFACT_REF }}
+          path: .deps/openartifact
+          persist-credentials: false
+
+      - run: go mod edit -replace=github.com/openartifact/openartifact=./.deps/openartifact
+
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+
+  generated:
+    name: generated files are current
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Use openartifact from source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openartifact/openartifact
+          ref: ${{ env.OPENARTIFACT_REF }}
+          path: .deps/openartifact
+          persist-credentials: false
+
+      - run: go mod edit -replace=github.com/openartifact/openartifact=./.deps/openartifact
+
+      - run: make check-diff
+
+  lint:
+    name: golangci-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Use openartifact from source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openartifact/openartifact
+          ref: ${{ env.OPENARTIFACT_REF }}
+          path: .deps/openartifact
+          persist-credentials: false
+
+      - run: go mod edit -replace=github.com/openartifact/openartifact=./.deps/openartifact
+
+      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          args: --config=.golangci.yml
+
+  reuse:
+    name: REUSE compliance
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
+
+  xpkg:
+    name: build package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [go]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: true
+
+      - name: Use openartifact from source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: openartifact/openartifact
+          ref: ${{ env.OPENARTIFACT_REF }}
+          path: .deps/openartifact
+          persist-credentials: false
+
+      - run: go mod edit -replace=github.com/openartifact/openartifact=./.deps/openartifact
+
+      - name: Install the Crossplane CLI
+        run: |
+          curl -sL https://raw.githubusercontent.com/crossplane/crossplane/main/install.sh | XP_VERSION="${CROSSPLANE_VERSION}" sh
+          sudo mv crossplane /usr/local/bin/
+
+      # The runtime image is built for the runner's platform and embedded into
+      # the package; the build job of a release adds the other platforms.
+      - run: make xpkg VERSION=ci CONTAINER_TOOL=docker PLATFORMS=linux_amd64

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+apiVersion: meta.pkg.crossplane.io/v1alpha1
+kind: Provider
+metadata:
+  name: provider-openartifact
+  annotations:
+    meta.crossplane.io/maintainer: The OpenArtifact Authors <https://github.com/openartifact>
+    meta.crossplane.io/source: github.com/openartifact/provider-openartifact
+    meta.crossplane.io/license: AGPL-3.0-or-later
+    meta.crossplane.io/description: |
+      A Crossplane provider that manages OpenArtifact repositories, permission
+      targets, service accounts and groups declaratively. It reconciles them
+      with the same engine as `oa apply`.
+    meta.crossplane.io/readme: |
+      provider-openartifact manages the access control and the repositories of an
+      OpenArtifact server from Kubernetes. The managed resources use the field
+      names of the openartifact.io/v1 manifests, so a manifest moves over with
+      almost no changes. See https://github.com/openartifact/provider-openartifact.
+spec:
+  capabilities:
+    - safe-start

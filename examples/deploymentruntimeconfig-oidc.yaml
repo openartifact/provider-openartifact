@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Projects a service-account token with the audience of the OpenArtifact server
+# into the provider pod. Reference it from the Provider with
+# spec.runtimeConfigRef.name: openartifact-oidc.
+apiVersion: pkg.crossplane.io/v1beta1
+kind: DeploymentRuntimeConfig
+metadata:
+  name: openartifact-oidc
+spec:
+  deploymentTemplate:
+    spec:
+      selector: {}
+      template:
+        spec:
+          containers:
+            - name: package-runtime
+              volumeMounts:
+                - name: openartifact-token
+                  mountPath: /var/run/secrets/tokens/openartifact
+                  readOnly: true
+          volumes:
+            - name: openartifact-token
+              projected:
+                sources:
+                  - serviceAccountToken:
+                      path: token
+                      audience: https://artifacts.example.com
+                      expirationSeconds: 3600

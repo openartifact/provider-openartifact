@@ -1,0 +1,19 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+apiVersion: access.openartifact.crossplane.io/v1alpha1
+kind: Group
+metadata:
+  name: release-engineers
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    description: May publish releases
+    # Names of users, plus service accounts through references.
+    members: [alice]
+    service_account_refs:
+      - name: ci-bot
