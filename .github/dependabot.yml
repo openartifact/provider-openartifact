@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Not tracked by Dependabot (bump by hand): GO_VERSION, GOLANGCI_LINT_VERSION
+# and CROSSPLANE_VERSION in .github/workflows/ci.yml.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      # crossplane-runtime, controller-runtime and the k8s.io modules move together.
+      kubernetes:
+        patterns: ["k8s.io/*", "sigs.k8s.io/*", "github.com/crossplane/*"]
+      go-minor-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /cluster/images/provider-openartifact
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
