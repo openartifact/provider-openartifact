@@ -1,0 +1,338 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.23.0
+  name: ssoproviders.access.openartifact.crossplane.io
+spec:
+  group: access.openartifact.crossplane.io
+  names:
+    categories:
+    - crossplane
+    - managed
+    - openartifact
+    kind: SSOProvider
+    listKind: SSOProviderList
+    plural: ssoproviders
+    shortNames:
+    - sso
+    singular: ssoprovider
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: READY
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Synced')].status
+      name: SYNCED
+      type: string
+    - jsonPath: .metadata.annotations.crossplane\.io/external-name
+      name: EXTERNAL-NAME
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: AGE
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: |-
+          An SSOProvider is a single sign-on provider (OIDC or SAML) of an OpenArtifact server.
+          The external name is the provider slug: 1 to 64 characters of lowercase letters, digits, '_' and '-'.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: An SSOProviderSpec defines the desired state of an SSOProvider.
+            properties:
+              forProvider:
+                description: |-
+                  SSOProviderParameters are the configurable fields of an SSOProvider. They
+                  carry the names of the openartifact.io/v1 SSOProvider manifest.
+                properties:
+                  auto_provision_users:
+                    type: boolean
+                  claim_mapping:
+                    description: ClaimMapping is stored and returned by the server
+                      but not used by login.
+                    x-kubernetes-preserve-unknown-fields: true
+                  display_name:
+                    type: string
+                  enabled:
+                    type: boolean
+                  group_mapping:
+                    additionalProperties:
+                      type: string
+                    description: GroupMapping maps an identity provider group to a
+                      local group name.
+                    type: object
+                  icon:
+                    type: string
+                  kind:
+                    description: Kind of the provider, oidc or saml. It cannot change.
+                    enum:
+                    - oidc
+                    - saml
+                    type: string
+                    x-kubernetes-validations:
+                    - message: kind is immutable
+                      rule: self == oldSelf
+                  link_by_email:
+                    type: boolean
+                  oidc_config:
+                    description: OIDCConfig is required for kind oidc and not allowed
+                      for saml.
+                    properties:
+                      allowed_orgs:
+                        items:
+                          type: string
+                        type: array
+                      allowed_tenants:
+                        items:
+                          type: string
+                        type: array
+                      api_base_url:
+                        type: string
+                      auth_base_url:
+                        type: string
+                      authorization_url:
+                        type: string
+                      client_id:
+                        type: string
+                      client_secret_secret_ref:
+                        description: |-
+                          ClientSecretSecretRef selects the Secret key that holds the client
+                          secret (the manifest's client_secret secretRef). It is required.
+                        properties:
+                          key:
+                            type: string
+                          name:
+                            description: Name of the secret.
+                            type: string
+                        required:
+                        - key
+                        - name
+                        type: object
+                      dex_connector_id:
+                        type: string
+                      email_claim:
+                        type: string
+                      graph_endpoint:
+                        type: string
+                      graph_groups:
+                        type: boolean
+                      groups_claim:
+                        type: string
+                      hosted_domain:
+                        type: string
+                      issuer:
+                        type: string
+                      name_claim:
+                        type: string
+                      require_email_verified:
+                        type: boolean
+                      scopes:
+                        items:
+                          type: string
+                        type: array
+                      token_url:
+                        type: string
+                      type:
+                        description: Type is empty for standard OIDC with discovery,
+                          github or oauth2.
+                        enum:
+                        - ""
+                        - github
+                        - oauth2
+                        type: string
+                      userinfo_url:
+                        type: string
+                      username_claim:
+                        type: string
+                    type: object
+                  permission_mapping:
+                    additionalProperties:
+                      type: string
+                    description: PermissionMapping maps a local group name to a permission
+                      target name.
+                    type: object
+                  saml_config:
+                    description: SAMLConfig is required for kind saml and not allowed
+                      for oidc.
+                    properties:
+                      allow_idp_initiated:
+                        type: boolean
+                      email_attribute:
+                        type: string
+                      groups_attribute:
+                        type: string
+                      idp_metadata_refresh_seconds:
+                        format: int64
+                        minimum: 0
+                        type: integer
+                      idp_metadata_url:
+                        type: string
+                      idp_metadata_xml:
+                        type: string
+                      name_attribute:
+                        type: string
+                      username_attribute:
+                        type: string
+                    type: object
+                required:
+                - display_name
+                - kind
+                type: object
+              managementPolicies:
+                default:
+                - '*'
+                description: |-
+                  THIS IS A BETA FIELD. It is on by default but can be opted out
+                  through a Crossplane feature flag.
+                  ManagementPolicies specify the array of actions Crossplane is allowed to
+                  take on the managed and external resources.
+                  See the design doc for more information: https://github.com/crossplane/crossplane/blob/499895a25d1a1a0ba1604944ef98ac7a1a71f197/design/design-doc-observe-only-resources.md?plain=1#L223
+                  and this one: https://github.com/crossplane/crossplane/blob/444267e84783136daa93568b364a5f01228cacbe/design/one-pager-ignore-changes.md
+                items:
+                  description: |-
+                    A ManagementAction represents an action that the Crossplane controllers
+                    can take on an external resource.
+                  enum:
+                  - Observe
+                  - Create
+                  - Update
+                  - Delete
+                  - LateInitialize
+                  - '*'
+                  type: string
+                type: array
+              providerConfigRef:
+                default:
+                  kind: ClusterProviderConfig
+                  name: default
+                description: |-
+                  ProviderConfigReference specifies how the provider that will be used to
+                  create, observe, update, and delete this managed resource should be
+                  configured.
+                properties:
+                  kind:
+                    description: Kind of the referenced object.
+                    type: string
+                  name:
+                    description: Name of the referenced object.
+                    type: string
+                required:
+                - kind
+                - name
+                type: object
+              writeConnectionSecretToRef:
+                description: |-
+                  WriteConnectionSecretToReference specifies the namespace and name of a
+                  Secret to which any connection details for this managed resource should
+                  be written. Connection details frequently include the endpoint, username,
+                  and password required to connect to the managed resource.
+                properties:
+                  name:
+                    description: Name of the secret.
+                    type: string
+                required:
+                - name
+                type: object
+            required:
+            - forProvider
+            type: object
+          status:
+            description: An SSOProviderStatus represents the observed state of an
+              SSOProvider.
+            properties:
+              atProvider:
+                description: SSOProviderObservation are the observable fields of a
+                  SSOProvider.
+                properties:
+                  id:
+                    description: ID of the provider on the server.
+                    type: string
+                type: object
+              conditions:
+                description: Conditions of the resource.
+                items:
+                  description: A Condition that may apply to a resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        LastTransitionTime is the last time this condition transitioned from one
+                        status to another.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        A Message containing details about this condition's last transition from
+                        one status to another, if any.
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        ObservedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: A Reason for this condition's last transition from
+                        one status to another.
+                      type: string
+                    status:
+                      description: Status of this condition; is it currently True,
+                        False, or Unknown?
+                      type: string
+                    type:
+                      description: |-
+                        Type of this condition. At most one of each condition type may apply to
+                        a resource at any point in time.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              lastHandledReconcileAt:
+                description: |-
+                  LastHandledReconcileAt holds the value of the most recent
+                  reconcile-requested-at annotation token that the controller has
+                  processed. Users can compare this to the annotation to determine
+                  whether a reconcile request has been handled.
+                type: string
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the latest metadata.generation
+                  which resulted in either a ready state, or stalled due to error
+                  it can not recover from without human intervention.
+                format: int64
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

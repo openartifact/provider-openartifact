@@ -8,7 +8,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 A [Crossplane](https://crossplane.io) provider that manages an
 [OpenArtifact](https://github.com/openartifact/openartifact) server declaratively:
-repositories, permission targets, service accounts and groups.
+projects, repositories, permission targets, service accounts, groups, webhooks, OIDC trust
+policies and SSO providers.
 
 The provider reconciles through `pkg/declarative`, the same engine as
 `oa apply`. It validates, compares and writes objects exactly as the CLI does, and the
@@ -62,10 +63,14 @@ managed resources select one with `spec.providerConfigRef` (`kind` and `name`).
 
 | Kind | Group | Server object |
 | --- | --- | --- |
+| `Project` | `registry.openartifact.crossplane.io` | `Project` |
 | `Repository` | `registry.openartifact.crossplane.io` | `Repository` |
+| `Webhook` | `registry.openartifact.crossplane.io` | `Webhook` |
 | `PermissionTarget` | `access.openartifact.crossplane.io` | `PermissionTarget` |
 | `ServiceAccount` | `access.openartifact.crossplane.io` | `ServiceAccount` |
 | `Group` | `access.openartifact.crossplane.io` | `Group` |
+| `OIDCTrustPolicy` | `access.openartifact.crossplane.io` | `OIDCTrustPolicy` |
+| `SSOProvider` | `access.openartifact.crossplane.io` | `SSOProvider` |
 
 All are `v1alpha1`. Examples for each are in [`examples/`](examples/).
 
@@ -73,13 +78,17 @@ All are `v1alpha1`. Examples for each are in [`examples/`](examples/).
   which defaults to `metadata.name`. Set the annotation to manage a name that Kubernetes does
   not allow, or to import an existing object (with the `Observe` management policy first).
 - **Project.** `Repository` takes its project from `forProvider.project`.
+- **Repository of a webhook.** `Webhook` takes it from `forProvider.repository`; without it the
+  webhook is global. The server keys repository webhooks by `<repository>/<name>`.
 - **Status.** `status.atProvider.id` is the server's id of the object.
 
 ### Immutable fields
 
-`format` and `repo_type` of a `Repository` cannot change on the server. The CRD enforces it with
-`x-kubernetes-validations` (`self == oldSelf`), so the API server rejects an edit before the
-provider sees it. Delete and recreate the repository to change them.
+`format` and `repo_type` of a `Repository` and `kind` of an `SSOProvider` cannot change on the
+server. The CRD enforces it with `x-kubernetes-validations` (`self == oldSelf`), so the API server
+rejects an edit before the provider sees it. Delete and recreate the object to change them.
+`repository` of a `Webhook` is part of the webhook's identity on the server (moving it would
+create a second webhook and leave the first behind), so it is immutable the same way.
 
 ### References and selectors
 
@@ -88,18 +97,30 @@ resolved to the target's external name and filled into the plain field.
 
 | Field | Refs (`*_refs`) and selector | Target |
 | --- | --- | --- |
+| `Repository.project` | `project_ref`, `project_selector` | `Project` |
 | `Repository.member_repos` | `member_repos_refs`, `member_repos_selector` | `Repository` |
+| `Project.members[].username` | `service_account_ref`, `service_account_selector` (per entry) | `ServiceAccount` |
+| `Project.groups[].group` | `group_ref`, `group_selector` (per entry) | `Group` |
+| `Webhook.repository` | `repository_ref`, `repository_selector` | `Repository` |
+| `OIDCTrustPolicy.service_account` | `service_account_ref`, `service_account_selector` | `ServiceAccount` |
 | `Group.members` | `service_account_refs`, `service_account_selector` | `ServiceAccount` |
 | `PermissionTarget.assignments.users` | `service_account_refs`, `service_account_selector` | `ServiceAccount` |
 | `PermissionTarget.assignments.groups` | `group_refs`, `group_selector` | `Group` |
 
 ### Secrets
 
-`Repository.upstream_password_secret_ref` names a key of a Secret in the resource's namespace.
-The password is read when the provider talks to the server and is never written to the resource,
-its status or events. The provider does not read the password back from the server, so
-**changing a password in the Secret is not detected as drift**: it is applied the next time
-something else about the repository changes.
+These fields name a key of a Secret in the resource's namespace:
+
+| Field | Manifest field |
+| --- | --- |
+| `Repository.upstream_password_secret_ref` | `upstream_password` |
+| `Webhook.secret_secret_ref` | `secret` |
+| `SSOProvider.oidc_config.client_secret_secret_ref` | `oidc_config.client_secret` |
+
+The value is read when the provider talks to the server and is never written to the resource,
+its status or events. The provider does not read a secret back from the server, so
+**changing the value in the Secret is not detected as drift**: it is applied the next time
+something else about the object changes.
 
 ### Management policies
 
@@ -110,7 +131,8 @@ reads the object; `LateInitialize` is a no-op because the provider never fills i
 
 - The provider writes no ownership markers and never prunes: it only touches objects that have a
   managed resource. This differs from `oa apply --prune`, which keeps its own bookkeeping.
-- `Project`, `OIDCTrustPolicy`, `Webhook` and `SSOProvider` are not exposed yet.
+- `group_mapping` and `permission_mapping` of an `SSOProvider` keep plain names: their keys are
+  identity provider groups and their values are matched by name, so there is nothing to reference.
 
 ## Development
 

@@ -1,0 +1,32 @@
+# SPDX-FileCopyrightText: The OpenArtifact Authors
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# A project that holds the repositories of the platform team. Members are
+# users or service accounts; groups are attached by reference.
+apiVersion: registry.openartifact.crossplane.io/v1alpha1
+kind: Project
+metadata:
+  name: platform
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    display_name: Platform
+    description: Repositories of the platform team
+    allowed_repo_types: [hosted, proxy, group]
+    max_repositories: 50
+    members:
+      # A user that already exists on the server.
+      - username: admin
+        role: owner
+      # A service account managed by this provider.
+      - service_account_ref:
+          name: ci-bot
+        role: developer
+    groups:
+      - group_ref:
+          name: release-engineers
+        role: maintainer

@@ -46,7 +46,7 @@ type Adapter struct{}
 func (Adapter) Desired(cr *v1alpha1.Repository, name string) (generic.Desired, error) {
 	p := &cr.Spec.ForProvider
 
-	spec, err := generic.Spec(p, "project", "upstream_password_secret_ref", "member_repos_refs", "member_repos_selector")
+	spec, err := generic.Spec(p, "project", "project_ref", "project_selector", "upstream_password_secret_ref", "member_repos_refs", "member_repos_selector")
 	if err != nil {
 		return generic.Desired{}, err
 	}

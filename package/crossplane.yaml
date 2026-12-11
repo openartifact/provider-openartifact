@@ -11,11 +11,12 @@ metadata:
     meta.crossplane.io/source: github.com/openartifact/provider-openartifact
     meta.crossplane.io/license: AGPL-3.0-or-later
     meta.crossplane.io/description: |
-      A Crossplane provider that manages OpenArtifact repositories, permission
-      targets, service accounts and groups declaratively. It reconciles them
-      with the same engine as `oa apply`.
+      A Crossplane provider that manages OpenArtifact projects, repositories,
+      permission targets, service accounts, groups, webhooks, OIDC trust
+      policies and SSO providers declaratively. It reconciles them with the
+      same engine as `oa apply`.
     meta.crossplane.io/readme: |
-      provider-openartifact manages the access control and the repositories of an
+      provider-openartifact manages the projects, repositories and access control of an
       OpenArtifact server from Kubernetes. The managed resources use the field
       names of the openartifact.io/v1 manifests, so a manifest moves over with
       almost no changes. See https://github.com/openartifact/provider-openartifact.

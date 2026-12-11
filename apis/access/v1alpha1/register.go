@@ -50,6 +50,22 @@ var (
 	GroupGroupVersionKind = SchemeGroupVersion.WithKind(GroupKind)
 )
 
+// OIDCTrustPolicy type metadata.
+var (
+	OIDCTrustPolicyKind             = reflect.TypeOf(OIDCTrustPolicy{}).Name()
+	OIDCTrustPolicyGroupKind        = schema.GroupKind{Group: GroupName, Kind: OIDCTrustPolicyKind}.String()
+	OIDCTrustPolicyKindAPIVersion   = OIDCTrustPolicyKind + "." + SchemeGroupVersion.String()
+	OIDCTrustPolicyGroupVersionKind = SchemeGroupVersion.WithKind(OIDCTrustPolicyKind)
+)
+
+// SSOProvider type metadata.
+var (
+	SSOProviderKind             = reflect.TypeOf(SSOProvider{}).Name()
+	SSOProviderGroupKind        = schema.GroupKind{Group: GroupName, Kind: SSOProviderKind}.String()
+	SSOProviderKindAPIVersion   = SSOProviderKind + "." + SchemeGroupVersion.String()
+	SSOProviderGroupVersionKind = SchemeGroupVersion.WithKind(SSOProviderKind)
+)
+
 func addKnownTypes(s *runtime.Scheme) error {
 	s.AddKnownTypes(SchemeGroupVersion,
 		&PermissionTarget{},
@@ -58,6 +74,10 @@ func addKnownTypes(s *runtime.Scheme) error {
 		&ServiceAccountList{},
 		&Group{},
 		&GroupList{},
+		&OIDCTrustPolicy{},
+		&OIDCTrustPolicyList{},
+		&SSOProvider{},
+		&SSOProviderList{},
 	)
 	metav1.AddToGroupVersion(s, SchemeGroupVersion)
 

@@ -75,9 +75,18 @@ type CleanupPolicy struct {
 // metadata.project), so a manifest moves over with almost no changes. Only the
 // references and the secret reference are specific to Crossplane.
 type RepositoryParameters struct {
-	// Project the repository belongs to (metadata.project in a manifest).
+	// Project the repository belongs to (metadata.project in a manifest). Set
+	// it directly or let project_ref / project_selector fill it in.
 	// +optional
 	Project *string `json:"project,omitempty"`
+
+	// ProjectRef references the Project the repository belongs to.
+	// +optional
+	ProjectRef *xpv2.NamespacedReference `json:"project_ref,omitempty"`
+
+	// ProjectSelector selects the Project the repository belongs to.
+	// +optional
+	ProjectSelector *xpv2.NamespacedSelector `json:"project_selector,omitempty"`
 
 	// Format of the repository (maven, npm, docker, ...). It cannot change.
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="format is immutable"
