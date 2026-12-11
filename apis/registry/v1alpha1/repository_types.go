@@ -159,6 +159,16 @@ type RepositoryParameters struct {
 	// +optional
 	TrashRetentionDays *int64 `json:"trash_retention_days,omitempty"`
 
+	// PurgeOnDelete destroys the repository for good when the resource is
+	// deleted. Without it the server only moves the repository to its trash
+	// (unless trash_retention_days is 0), where it keeps counting as owned by
+	// its project, so a Project that still owns a trashed repository cannot be
+	// deleted. The purge needs an administrator token. It is a setting of the
+	// provider and is never sent to the server. Default false.
+	// +kubebuilder:default=false
+	// +optional
+	PurgeOnDelete *bool `json:"purge_on_delete,omitempty"`
+
 	// +optional
 	ImmutableReleases *bool `json:"immutable_releases,omitempty"`
 

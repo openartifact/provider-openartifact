@@ -147,7 +147,7 @@ func (c *Connector[T]) Connect(ctx context.Context, cr T) (managed.TypedExternal
 		return nil, errors.Wrap(err, errNewClient)
 	}
 
-	return &External[T]{Kube: c.Kube, Adapter: c.Adapter, NewApplier: c.NewApplier(api)}, nil
+	return &External[T]{Kube: c.Kube, Adapter: c.Adapter, NewApplier: c.NewApplier(api), API: api}, nil
 }
 
 func (c *Connector[T]) providerConfigSpec(ctx context.Context, cr T) (v1alpha1.ProviderConfigSpec, error) {

@@ -486,6 +486,11 @@ func (in *RepositoryParameters) DeepCopyInto(out *RepositoryParameters) {
 		*out = new(int64)
 		**out = **in
 	}
+	if in.PurgeOnDelete != nil {
+		in, out := &in.PurgeOnDelete, &out.PurgeOnDelete
+		*out = new(bool)
+		**out = **in
+	}
 	if in.ImmutableReleases != nil {
 		in, out := &in.ImmutableReleases, &out.ImmutableReleases
 		*out = new(bool)

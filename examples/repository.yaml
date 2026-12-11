@@ -2,7 +2,10 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# A hosted Maven repository.
+# A hosted Maven repository. Deleting the resource moves the repository to the
+# server's trash, where it keeps counting as owned by its project and so keeps the
+# Project from being deleted. purge_on_delete destroys it for good instead (it
+# needs an administrator token and is not sent to the server).
 apiVersion: registry.openartifact.crossplane.io/v1alpha1
 kind: Repository
 metadata:
@@ -17,6 +20,7 @@ spec:
     format: maven
     repo_type: hosted
     description: Release artifacts
+    purge_on_delete: true
 ---
 # A proxy of Maven Central. The upstream password comes from a Secret in the
 # resource's namespace.
@@ -39,6 +43,7 @@ spec:
       name: maven-central-credentials
       key: password
     cache_ttl_seconds: 3600
+    purge_on_delete: true
 ---
 # A group repository: member_repos is filled from the referenced repositories.
 apiVersion: registry.openartifact.crossplane.io/v1alpha1
@@ -54,6 +59,7 @@ spec:
     project: platform
     format: maven
     repo_type: group
+    purge_on_delete: true
     member_repos_refs:
       - name: maven-releases
       - name: maven-central

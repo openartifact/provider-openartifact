@@ -6,6 +6,7 @@ package repository
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -263,5 +264,117 @@ func TestRepositoryUpdateAlwaysSendsTheSecret(t *testing.T) {
 
 	if len(live.Changes) != 1 {
 		t.Error("the observation of Observe was modified")
+	}
+}
+
+func deletedCR(purge *bool) *v1alpha1.Repository {
+	cr := newCR()
+	cr.Spec.ForProvider.PurgeOnDelete = purge
+	cr.Status.AtProvider.ID = "repo-1"
+
+	now := metav1.Now()
+	cr.SetDeletionTimestamp(&now)
+
+	return cr
+}
+
+func TestRepositoryPurgeOnDeleteIsNotSentToTheServer(t *testing.T) {
+	t.Parallel()
+
+	cr := newCR()
+	cr.Spec.ForProvider.PurgeOnDelete = ptr(true)
+
+	d, err := Adapter{}.Desired(cr, "demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := d.Spec["purge_on_delete"]; ok {
+		t.Errorf("spec = %v, want no purge_on_delete", d.Spec)
+	}
+}
+
+func TestRepositoryPurgeOnDelete(t *testing.T) {
+	t.Parallel()
+
+	const purge = "DELETE /api/v1/trash/repository/repo-1"
+
+	notFound := generictest.StatusError("DELETE", "/api/v1/trash/repository/repo-1", http.StatusNotFound)
+
+	tests := map[string]struct {
+		cr        *v1alpha1.Repository
+		live      bool
+		answer    error
+		wantCalls []string
+		wantErr   string
+	}{
+		"purges the trashed repository": {
+			cr: deletedCR(ptr(true)), wantCalls: []string{purge},
+		},
+		"already gone from the trash is done": {
+			cr: deletedCR(ptr(true)), answer: notFound, wantCalls: []string{purge},
+		},
+		"default leaves it in the trash": {
+			cr: deletedCR(nil),
+		},
+		"explicit false leaves it in the trash": {
+			cr: deletedCR(ptr(false)),
+		},
+		"a resource that is not deleted is never purged": {
+			cr: func() *v1alpha1.Repository {
+				cr := deletedCR(ptr(true))
+				cr.SetDeletionTimestamp(nil)
+
+				return cr
+			}(),
+		},
+		"a repository that is still live is deleted first, not purged": {
+			cr: deletedCR(ptr(true)), live: true,
+		},
+		"a resource that never got an id has nothing to purge": {
+			cr: func() *v1alpha1.Repository {
+				cr := deletedCR(ptr(true))
+				cr.Status.AtProvider.ID = ""
+
+				return cr
+			}(),
+		},
+		"a token without admin rights is told so": {
+			cr:     deletedCR(ptr(true)),
+			answer: generictest.StatusError("DELETE", "/api/v1/trash/repository/repo-1", http.StatusForbidden), wantCalls: []string{purge},
+			wantErr: "administrator",
+		},
+		"a server failure is retried": {
+			cr:     deletedCR(ptr(true)),
+			answer: generictest.StatusError("DELETE", "/api/v1/trash/repository/repo-1", http.StatusInternalServerError), wantCalls: []string{purge},
+			wantErr: "cannot purge",
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			a := &generictest.Applier{}
+			if tc.live {
+				a.Observation = &declarative.Observation{Exists: true, Live: &declarative.Live{ID: "repo-1"}}
+			}
+
+			api := &generictest.API{Handler: func(string, string) (any, error) { return nil, tc.answer }}
+
+			obs, err := generictest.ExternalWithAPI(Adapter{}, fake.NewClientBuilder().Build(), a, api).Observe(context.Background(), tc.cr)
+
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("Observe error = %v, want one containing %q", err, tc.wantErr)
+				}
+			} else if err != nil || obs.ResourceExists != tc.live {
+				t.Fatalf("Observe = %+v, %v; want exists=%v and no error", obs, err, tc.live)
+			}
+
+			if !slices.Equal(api.Calls, tc.wantCalls) {
+				t.Errorf("API calls = %v, want %v", api.Calls, tc.wantCalls)
+			}
+		})
 	}
 }

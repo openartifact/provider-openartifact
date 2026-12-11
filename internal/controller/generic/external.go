@@ -165,6 +165,10 @@ type External[T resource.Managed] struct {
 	Kube       client.Reader
 	Adapter    Adapter[T]
 	NewApplier NewApplierFn
+	// API is the client the Applier talks through. The controller uses it for
+	// what the declarative engine does not cover: purging a trashed object and
+	// explaining a refused delete.
+	API declarative.API
 
 	obs *declarative.Observation
 }
@@ -324,6 +328,10 @@ func (e *External[T]) Observe(ctx context.Context, cr T) (managed.ExternalObserv
 	e.obs = obs
 
 	if !obs.Exists {
+		if err := e.purgeTrashed(ctx, cr); err != nil {
+			return managed.ExternalObservation{}, err
+		}
+
 		return managed.ExternalObservation{ResourceExists: false}, nil
 	}
 
@@ -352,6 +360,27 @@ func (e *External[T]) Observe(ctx context.Context, cr T) (managed.ExternalObserv
 	cr.SetConditions(xpv2.Available())
 
 	return managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true}, nil
+}
+
+// purgeTrashed destroys the object of a resource being deleted once the server
+// no longer has it live, when the Adapter asks for it: a delete only moves the
+// object to the server's trash, and this is the step after it. It runs on
+// every observation of a deleted resource that finds the object gone, not only
+// right after the delete, so a purge that failed is retried until it succeeds
+// instead of being lost together with the finalizer. The runtime only observes
+// a deleted resource when its management policy allows deleting.
+func (e *External[T]) purgeTrashed(ctx context.Context, cr T) error {
+	p, ok := e.Adapter.(TrashPurger[T])
+	if !ok || !meta.WasDeleted(cr) {
+		return nil
+	}
+
+	kind, id := p.TrashedObject(cr)
+	if kind == "" || id == "" {
+		return nil
+	}
+
+	return PurgeTrashed(ctx, e.API, kind, id)
 }
 
 func changedPaths(changes []declarative.Change) string {
@@ -474,6 +503,10 @@ func (e *External[T]) Delete(ctx context.Context, cr T) (managed.ExternalDelete,
 	}
 
 	if err := a.Delete(ctx, obs); err != nil {
+		if x, ok := e.Adapter.(DeleteExplainer); ok {
+			err = x.ExplainDelete(ctx, e.API, b.obj.Name, err)
+		}
+
 		return managed.ExternalDelete{}, errors.Wrap(err, errDelete)
 	}
 
