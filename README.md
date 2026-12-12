@@ -50,12 +50,10 @@ managed resources select one with `spec.providerConfigRef` (`kind` and `name`).
 | `Secret` | An API token read from a Secret. The token needs the permission to manage repositories and access. | [`providerconfig-secret.yaml`](examples/providerconfig-secret.yaml) |
 | `OIDC` | The provider pod's projected Kubernetes service-account token is exchanged for an OpenArtifact token and renewed before it expires. | [`providerconfig-oidc.yaml`](examples/providerconfig-oidc.yaml), [`deploymentruntimeconfig-oidc.yaml`](examples/deploymentruntimeconfig-oidc.yaml) |
 
-> **OIDC mode needs a server that can issue access tokens from a trust policy.**
+> **OIDC mode needs OpenArtifact 0.29.0 or later and a trust policy with `token_kind: access`.**
 > By default `POST /api/v1/auth/oidc/exchange` issues deploy tokens, and deploy tokens
-> cannot call the management API (`403`). The server change that adds `token_kind: access`
-> to trust policies is [openartifact/openartifact#583](https://github.com/openartifact/openartifact/pull/583).
-> Until it is released, use `Secret`. Once it is, create the trust policy with
-> `token_kind: access` for a dedicated service account that holds a `manage` permission target
+> cannot call the management API (`403`). Against an older server, use `Secret`.
+> Create the trust policy with `token_kind: access` for a dedicated service account that holds a `manage` permission target
 > (see [CI trust policies](https://github.com/openartifact/openartifact/blob/main/docs/integrations/ci.md#tokens-that-can-manage));
 > a policy without it keeps issuing deploy tokens and every call fails with `403`.
 
