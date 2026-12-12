@@ -332,6 +332,16 @@ spec:
                     type: object
                   public:
                     type: boolean
+                  purge_on_delete:
+                    default: false
+                    description: |-
+                      PurgeOnDelete destroys the repository for good when the resource is
+                      deleted. Without it the server only moves the repository to its trash
+                      (unless trash_retention_days is 0), where it keeps counting as owned by
+                      its project, so a Project that still owns a trashed repository cannot be
+                      deleted. The purge needs an administrator token. It is a setting of the
+                      provider and is never sent to the server. Default false.
+                    type: boolean
                   quota:
                     description: RepositoryQuota limits the size of a repository.
                       Zero removes a limit.

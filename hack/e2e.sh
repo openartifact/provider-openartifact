@@ -422,17 +422,6 @@ run_tests() {
 	retry 120 rotated || fail "the rotated Secret was not applied (digest unchanged)"
 	wait_all
 
-	# A deleted repository goes to the server's trash, and a project that still owns
-	# one cannot be deleted. A retention of 0 destroys the repository at once.
-	log "setting the trash retention of the repositories to 0"
-	local repo
-	for repo in maven-releases maven-central maven-all; do
-		kubectl -n default patch repository.registry.openartifact.crossplane.io "$repo" --type merge \
-			-p '{"spec":{"forProvider":{"trash_retention_days":0}}}'
-		retry 120 on_server_field Repository "$repo" trash_retention_days 0 ||
-			fail "the trash retention of $repo did not reach the server"
-	done
-
 	log "deleting the resources"
 	local e
 	for e in "${EXAMPLES[@]}"; do
@@ -441,6 +430,14 @@ run_tests() {
 	for r in "${RESOURCES[@]}"; do
 		kubectl -n default wait "$r" --all --for=delete --timeout="$TIMEOUT"
 	done
+
+	# The examples set purge_on_delete, so no repository is left in the server's
+	# trash, where it would keep the project from being deleted.
+	log "checking the repositories were purged, not left in the trash"
+	local trashed
+	trashed=$(curl -fsS -H "Authorization: Bearer $TOKEN" \
+		"http://localhost:$forward_port/api/v1/trash?kind=repository&limit=1" | grep -o '"total":[0-9]*')
+	[[ $trashed == '"total":0' ]] || fail "repositories are left in the server's trash ($trashed)"
 
 	log "checking the objects are gone from the server"
 	! on_server Repository maven-releases || fail "repository maven-releases is still on the server"

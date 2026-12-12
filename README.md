@@ -141,6 +141,31 @@ any of the Secrets above, not only after another change.
 - The Secret itself is not watched: a rotation is noticed at the next poll
   (`--poll`, one minute by default), not instantly.
 
+### Deleting repositories and the server's trash
+
+Deleting a `Repository` resource does not destroy the repository: the server moves it to its
+trash (unless its `trash_retention_days` is `0`) and keeps it until the retention runs out. A
+trashed repository still counts as owned by its project, so a `Project` that has one cannot be
+deleted, and its delete is retried until the trash is emptied.
+
+- **`forProvider.purge_on_delete`** (default `false`) makes the provider destroy the repository
+  for good after the server has trashed it (`DELETE /api/v1/trash/repository/<id>`), so the
+  `Project` can be deleted once its repositories are. The option is a setting of the provider and
+  is not sent to the server. It needs an administrator token: the server's trash API is admin
+  only, and a token without that right makes the delete fail with an error that says so. A purge
+  that failed is retried on the next reconcile, and a repository that is no longer in the trash is
+  treated as purged. It cannot be undone, unlike a trashed repository, which an administrator can
+  restore until its retention runs out. A resource with `deletionPolicy: Orphan` (or a management
+  policy without `Delete`) is neither deleted nor purged.
+- **A `Project` that cannot be deleted explains why.** When the server refuses with `409`, the
+  condition and events of the `Project` say what it still owns: the live repositories (delete
+  their `Repository` resources first), or else the repositories in the trash. The server does not
+  report which project a trashed repository belonged to, so the message lists the repositories in
+  the server's trash (all projects, up to ten names) and how to get rid of them: set
+  `purge_on_delete` on the `Repository` resources before deleting them, purge them with
+  `DELETE /api/v1/trash/repository/<id>`, or restore them. Listing the trash needs an
+  administrator token too; without one the message is the server's own.
+
 ### Management policies
 
 All resources support Crossplane management policies and `deletionPolicy`. `Observe` only

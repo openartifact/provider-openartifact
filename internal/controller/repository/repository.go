@@ -46,7 +46,7 @@ type Adapter struct{}
 func (Adapter) Desired(cr *v1alpha1.Repository, name string) (generic.Desired, error) {
 	p := &cr.Spec.ForProvider
 
-	spec, err := generic.Spec(p, "project", "project_ref", "project_selector", "upstream_password_secret_ref", "member_repos_refs", "member_repos_selector")
+	spec, err := generic.Spec(p, "project", "project_ref", "project_selector", "upstream_password_secret_ref", "member_repos_refs", "member_repos_selector", "purge_on_delete")
 	if err != nil {
 		return generic.Desired{}, err
 	}
@@ -66,6 +66,16 @@ func (Adapter) Desired(cr *v1alpha1.Repository, name string) (generic.Desired, e
 
 // SetID implements generic.Adapter.
 func (Adapter) SetID(cr *v1alpha1.Repository, id string) { cr.Status.AtProvider.ID = id }
+
+// TrashedObject implements generic.TrashPurger: with purge_on_delete the deleted
+// repository is destroyed in the trash it lands in.
+func (Adapter) TrashedObject(cr *v1alpha1.Repository) (kind, id string) {
+	if p := cr.Spec.ForProvider.PurgeOnDelete; p == nil || !*p {
+		return "", ""
+	}
+
+	return generic.TrashKindRepository, cr.Status.AtProvider.ID
+}
 
 // SecretDigests implements generic.SecretDigests.
 func (Adapter) SecretDigests(cr *v1alpha1.Repository) map[string]string {

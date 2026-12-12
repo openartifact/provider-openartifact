@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -274,4 +275,49 @@ func asJSON(t *testing.T, v any) string {
 	}
 
 	return string(raw)
+}
+
+// API is a declarative.API whose answers a test scripts per request.
+type API struct {
+	// Handler returns the JSON body to decode into the caller's out (nil for
+	// none) or the error of the request.
+	Handler func(method, path string) (any, error)
+
+	// Calls lists the requests received as "METHOD path", in order.
+	Calls []string
+}
+
+// Do implements declarative.API.
+func (a *API) Do(_ context.Context, method, path string, _, out any) error {
+	a.Calls = append(a.Calls, method+" "+path)
+
+	body, err := a.Handler(method, path)
+	if err != nil {
+		return err
+	}
+
+	if body == nil || out == nil {
+		return nil
+	}
+
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return err
+	}
+
+	return json.Unmarshal(raw, out)
+}
+
+// StatusError is the error the server's answer with status makes.
+func StatusError(method, path string, status int) error {
+	return &declarative.APIError{Method: method, Path: path, Status: status, Message: http.StatusText(status)}
+}
+
+// ExternalWithAPI is External with an API client for what the controller does
+// beside the applier.
+func ExternalWithAPI[T resource.Managed](adapter generic.Adapter[T], kube client.Reader, a *Applier, api declarative.API) *generic.External[T] {
+	e := External(adapter, kube, a)
+	e.API = api
+
+	return e
 }
