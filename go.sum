@@ -130,8 +130,8 @@ github.com/onsi/ginkgo/v2 v2.33.0 h1:C8gBA6Uc2ZEubiV+SXiu5tZnMTwEmXHgkJwGozKtZf8
 github.com/onsi/ginkgo/v2 v2.33.0/go.mod h1:+aXOY+vzZ5mu2iI2HpTZUPmM//oQfsNFX6gU9kNcA44=
 github.com/onsi/gomega v1.44.0 h1:eAiGl3Pw5jz5GQdDff0BcxYpAX1JxW8xD7mFUuwNfZQ=
 github.com/onsi/gomega v1.44.0/go.mod h1:e/C2HwaZ1DhvjzXXuFhcR7hY7Sh9pl7MmoWKEjzwcdA=
-github.com/openartifact/openartifact v0.28.1-0.20261211170050-19931103da77 h1:K6Ds0SOlG3YZmOR6ezDUmNFP7lWV4r80K7mNhoUHHxk=
-github.com/openartifact/openartifact v0.28.1-0.20261211170050-19931103da77/go.mod h1:c08jgK3T7OBs1gUz4eQz3OgXZz4U98v4jaBE5uy7Vc4=
+github.com/openartifact/openartifact v0.29.0 h1:gBiN436soGHGGuTazO6mcu9UjpvSKRGnIKejvWtXC2M=
+github.com/openartifact/openartifact v0.29.0/go.mod h1:c08jgK3T7OBs1gUz4eQz3OgXZz4U98v4jaBE5uy7Vc4=
 github.com/pandatix/go-abnf v0.5.5 h1:EXex5KkRQx4Dm6GnpAcQnIMBs9KiK0uf8p/wq+4t9PM=
 github.com/pandatix/go-abnf v0.5.5/go.mod h1:AE0KD3/VNoCjGzc1gqetRKshbI4SYErXQ/8kPenR5mc=
 github.com/pkg/errors v0.9.1 h1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=

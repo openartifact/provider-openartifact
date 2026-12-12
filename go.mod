@@ -11,7 +11,7 @@ require (
 	github.com/crossplane/crossplane-runtime/v2 v2.5.0
 	github.com/crossplane/crossplane/apis/v2 v2.5.0
 	github.com/google/go-cmp v0.7.0
-	github.com/openartifact/openartifact v0.28.1-0.20261211170050-19931103da77
+	github.com/openartifact/openartifact v0.29.0
 	google.golang.org/grpc v1.85.0
 	k8s.io/api v0.37.3
 	k8s.io/apiextensions-apiserver v0.37.3
