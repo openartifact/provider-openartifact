@@ -80,6 +80,26 @@ All are `v1alpha1`. Examples for each are in [`examples/`](examples/).
   webhook is global. The server keys repository webhooks by `<repository>/<name>`.
 - **Status.** `status.atProvider.id` is the server's id of the object.
 
+### Creating projects with a service account
+
+The owner of a project must be a human user. Without `forProvider.members` the server takes the
+user of the provider's token, so creating a `Project` with a service account's token fails with
+`404 owner user not found`. Name an existing user as the first owner instead:
+
+```yaml
+forProvider:
+  display_name: Platform
+  members:
+    - username: alice # a human user that exists on the server
+      role: owner
+```
+
+- The service account needs global administrator rights: a permission target with the `manage`
+  action, `repository_filter: .*` and `path_pattern: .*`. With a narrower one the server refuses to
+  create projects (`403`).
+- The first entry with `role: owner` must be the human user. Service accounts can follow it.
+- `members` is authoritative: members that are not in the list are removed from the project.
+
 ### Immutable fields
 
 `format` and `repo_type` of a `Repository` and `kind` of an `SSOProvider` cannot change on the

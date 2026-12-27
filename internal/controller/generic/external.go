@@ -417,6 +417,10 @@ func (e *External[T]) Create(ctx context.Context, cr T) (managed.ExternalCreatio
 	}
 
 	if err != nil {
+		if x, ok := e.Adapter.(CreateExplainer); ok {
+			err = x.ExplainCreate(err)
+		}
+
 		return managed.ExternalCreation{}, errors.Wrap(err, errCreate)
 	}
 
