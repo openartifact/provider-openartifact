@@ -23,6 +23,11 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    ignore:
+      # controller-runtime 0.25 does not compile against Kubernetes 0.38. Its next
+      # minor requires 0.38 and brings it in through go.mod; drop this then.
+      - dependency-name: "k8s.io/*"
+        versions: ["0.38.x"]
     groups:
       # crossplane-runtime, controller-runtime and the k8s.io modules move together.
       kubernetes:
