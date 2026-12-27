@@ -24,6 +24,13 @@ type TrashPurger[T any] interface {
 	TrashedObject(cr T) (kind, id string)
 }
 
+// CreateExplainer is implemented by the Adapter of a kind whose create the
+// server can refuse for reasons the refusal does not spell out.
+type CreateExplainer interface {
+	// ExplainCreate returns err, or an error that explains it better.
+	ExplainCreate(err error) error
+}
+
 // DeleteExplainer is implemented by the Adapter of a kind whose delete the
 // server can refuse for reasons the refusal does not spell out.
 type DeleteExplainer interface {

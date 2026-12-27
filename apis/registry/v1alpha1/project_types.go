@@ -92,7 +92,10 @@ type ProjectParameters struct {
 	TokenMaxTTLDays *int64 `json:"token_max_ttl_days,omitempty"`
 
 	// Members of the project. When set, the list is authoritative and must
-	// contain at least one owner.
+	// contain at least one owner. The first owner listed becomes the owner of
+	// a new project and must be a human user; naming one needs a global
+	// administrator's token. Without members the user of the provider's token
+	// becomes the owner, so a service account's token cannot create the project.
 	// +optional
 	Members []ProjectMember `json:"members,omitempty"`
 

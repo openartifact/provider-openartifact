@@ -64,6 +64,24 @@ func (Adapter) Desired(cr *v1alpha1.Project, name string) (generic.Desired, erro
 // SetID implements generic.Adapter.
 func (Adapter) SetID(cr *v1alpha1.Project, id string) { cr.Status.AtProvider.ID = id }
 
+// projectsPath is the endpoint that creates a project.
+const projectsPath = "/api/v1/projects"
+
+// ExplainCreate implements generic.CreateExplainer. The server answers 404 when
+// the owner of the new project is not a human user, which is what a service
+// account's token runs into when members names no owner. A 404 of a later step,
+// such as adding a member that does not exist, has another path.
+func (Adapter) ExplainCreate(err error) error {
+	var api *declarative.APIError
+	if !errors.As(err, &api) || api.Status != http.StatusNotFound || api.Path != projectsPath {
+		return err
+	}
+
+	return errors.Wrap(err, "the owner of a project must be an existing human user, not a service account: "+
+		"it is the first entry of members with the role owner, or the user of the provider's token when members is not set; "+
+		"naming another user as owner needs a global administrator's token")
+}
+
 // maxNamed bounds how many repository names an error message lists.
 const maxNamed = 10
 
@@ -84,7 +102,7 @@ func (Adapter) ExplainDelete(ctx context.Context, api declarative.API, name stri
 		Total int `json:"total"`
 	}
 
-	if declarative.GetJSON(ctx, api, "/api/v1/projects/"+declarative.PathEscape(name)+"/repositories?limit=100", &live) == nil && live.Total > 0 {
+	if declarative.GetJSON(ctx, api, projectsPath+"/"+declarative.PathEscape(name)+"/repositories?limit=100", &live) == nil && live.Total > 0 {
 		names := make([]string, len(live.Repositories))
 		for i, r := range live.Repositories {
 			names[i] = r.Name

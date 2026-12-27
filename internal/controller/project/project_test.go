@@ -65,6 +65,38 @@ func TestProjectLifecycle(t *testing.T) {
 	)
 }
 
+func TestProjectCreateExplainsTheOwner(t *testing.T) {
+	t.Parallel()
+
+	const hint = "must be an existing human user"
+
+	tests := map[string]struct {
+		err      error
+		wantHint bool
+	}{
+		"owner is not a human user": {generictest.StatusError("POST", "/api/v1/projects", http.StatusNotFound), true},
+		"unknown member":            {generictest.StatusError("POST", "/api/v1/projects/demo/members", http.StatusNotFound), false},
+		"name taken":                {generictest.StatusError("POST", "/api/v1/projects", http.StatusConflict), false},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			a := &generictest.Applier{CreateErr: tc.err}
+
+			_, err := generictest.External(Adapter{}, fake.NewClientBuilder().Build(), a).Create(context.Background(), newCR())
+			if !errors.Is(err, tc.err) {
+				t.Fatalf("Create error = %v, want it to wrap %v", err, tc.err)
+			}
+
+			if got := strings.Contains(err.Error(), hint); got != tc.wantHint {
+				t.Errorf("error %q: owner hint = %v, want %v", err, got, tc.wantHint)
+			}
+		})
+	}
+}
+
 func TestProjectDeleteNamesWhatBlocksIt(t *testing.T) {
 	t.Parallel()
 
