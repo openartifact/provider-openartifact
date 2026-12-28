@@ -62,6 +62,49 @@ func TestRepositoryLifecycle(t *testing.T) {
 	)
 }
 
+func TestRepositorySettingsReachTheManifest(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		params v1alpha1.RepositoryParameters
+		want   map[string]any
+	}{
+		"raw proxy with several upstreams": {
+			params: v1alpha1.RepositoryParameters{
+				Format: "raw", RepoType: "proxy", UpstreamURLs: []string{"https://nginx.org", "https://github.com"},
+			},
+			want: map[string]any{
+				"format": "raw", "repo_type": "proxy", "upstream_urls": []any{"https://nginx.org", "https://github.com"},
+			},
+		},
+		"group with a login challenge": {
+			params: v1alpha1.RepositoryParameters{Format: "maven", RepoType: "group", LoginChallenge: ptr(true)},
+			want:   map[string]any{"format": "maven", "repo_type": "group", "login_challenge": true},
+		},
+		"npm with full unpublish turned off": {
+			params: v1alpha1.RepositoryParameters{Format: "npm", RepoType: "hosted", AllowFullUnpublish: ptr(false)},
+			want:   map[string]any{"format": "npm", "repo_type": "hosted", "allow_full_unpublish": false},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			generictest.Lifecycle(t, Adapter{}, fake.NewClientBuilder().Build(),
+				func() *v1alpha1.Repository {
+					cr := &v1alpha1.Repository{ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "ns"}}
+					cr.Spec.ForProvider = tc.params
+
+					return cr
+				},
+				func(cr *v1alpha1.Repository) string { return cr.Status.AtProvider.ID },
+				generictest.Want{Kind: declarative.KindRepository, Name: "demo", Spec: tc.want},
+			)
+		})
+	}
+}
+
 func secretCR() *v1alpha1.Repository {
 	cr := newCR()
 	cr.Spec.ForProvider.UpstreamUsername = ptr("robot")
