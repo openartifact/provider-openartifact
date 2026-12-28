@@ -108,6 +108,15 @@ type RepositoryParameters struct {
 	// +optional
 	UpstreamURL *string `json:"upstream_url,omitempty"`
 
+	// UpstreamURLs of a raw proxy repository that serves several upstreams,
+	// instead of upstream_url and without upstream credentials. Each entry is a
+	// scheme and host, and the first path segment of a request is the host.
+	// Needs OpenArtifact 0.33.0 or later.
+	// +kubebuilder:validation:MaxItems=256
+	// +listType=set
+	// +optional
+	UpstreamURLs []string `json:"upstream_urls,omitempty"`
+
 	// +optional
 	UpstreamUsername *string `json:"upstream_username,omitempty"`
 
@@ -174,6 +183,17 @@ type RepositoryParameters struct {
 
 	// +optional
 	MergeProxyVersions *bool `json:"merge_proxy_versions,omitempty"`
+
+	// LoginChallenge makes a group repository answer an anonymous request with
+	// 401 instead of 404 when a member is not readable anonymously. Needs
+	// OpenArtifact 0.33.0 or later.
+	// +optional
+	LoginChallenge *bool `json:"login_challenge,omitempty"`
+
+	// AllowFullUnpublish lets versions of any age be unpublished from a hosted
+	// npm repository. Needs OpenArtifact 0.33.0 or later.
+	// +optional
+	AllowFullUnpublish *bool `json:"allow_full_unpublish,omitempty"`
 
 	// +optional
 	SignPackages *bool `json:"sign_packages,omitempty"`

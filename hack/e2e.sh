@@ -137,6 +137,15 @@ on_server_field() {
 		END { exit !found }'
 }
 
+# on_server_item KIND NAME VALUE: whether a list of the object holds VALUE.
+on_server_item() {
+	oa_export "$1" | awk -v name="$2" -v want="$3" '
+		/^---/ { inobj = 0 }
+		$0 ~ "^  name: [\"\x27]?" name "[\"\x27]?$" { inobj = 1 }
+		inobj && $1 == "-" { sub(/^ *- */, ""); gsub(/^["\x27]|["\x27]$/, ""); if ($0 == want) found = 1 }
+		END { exit !found }'
+}
+
 need() {
 	local t
 	for t in "$@"; do
@@ -390,6 +399,10 @@ run_tests() {
 	on_server Webhook notify-ci || fail "webhook notify-ci is not on the server"
 	on_server SSOProvider okta || fail "SSO provider okta is not on the server"
 	on_server_field Repository maven-releases description "Release artifacts" || fail "repository description differs"
+	on_server_field Repository maven-all login_challenge true || fail "login_challenge is not set on maven-all"
+	on_server_field Repository npm-dev allow_full_unpublish true || fail "allow_full_unpublish is not set on npm-dev"
+	on_server_item Repository sources https://nginx.org || fail "sources lacks the upstream https://nginx.org"
+	on_server_item Repository sources https://github.com || fail "sources lacks the upstream https://github.com"
 
 	log "changing a field of the managed resource"
 	kubectl -n default patch repository.registry.openartifact.crossplane.io maven-releases --type merge \

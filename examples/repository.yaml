@@ -45,7 +45,48 @@ spec:
     cache_ttl_seconds: 3600
     purge_on_delete: true
 ---
+# A raw proxy of several upstreams (OpenArtifact 0.33.0 or later). The first path
+# segment is the host: /repos/raw/sources/nginx.org/download/nginx-1.28.0.tar.gz
+apiVersion: registry.openartifact.crossplane.io/v1alpha1
+kind: Repository
+metadata:
+  name: sources
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    project: platform
+    format: raw
+    repo_type: proxy
+    upstream_urls:
+      - https://nginx.org
+      - https://github.com
+    retain_cached_files: true
+    purge_on_delete: true
+---
+# A hosted npm repository whose versions can be unpublished at any age, not only
+# in the first 72 hours (OpenArtifact 0.33.0 or later).
+apiVersion: registry.openartifact.crossplane.io/v1alpha1
+kind: Repository
+metadata:
+  name: npm-dev
+  namespace: default
+spec:
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: default
+  forProvider:
+    project: platform
+    format: npm
+    repo_type: hosted
+    allow_full_unpublish: true
+    purge_on_delete: true
+---
 # A group repository: member_repos is filled from the referenced repositories.
+# With login_challenge (OpenArtifact 0.33.0 or later) an anonymous client gets a
+# 401 instead of a 404 when a member is private.
 apiVersion: registry.openartifact.crossplane.io/v1alpha1
 kind: Repository
 metadata:
@@ -59,6 +100,7 @@ spec:
     project: platform
     format: maven
     repo_type: group
+    login_challenge: true
     purge_on_delete: true
     member_repos_refs:
       - name: maven-releases

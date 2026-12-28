@@ -419,6 +419,11 @@ func (in *RepositoryParameters) DeepCopyInto(out *RepositoryParameters) {
 		*out = new(string)
 		**out = **in
 	}
+	if in.UpstreamURLs != nil {
+		in, out := &in.UpstreamURLs, &out.UpstreamURLs
+		*out = make([]string, len(*in))
+		copy(*out, *in)
+	}
 	if in.UpstreamUsername != nil {
 		in, out := &in.UpstreamUsername, &out.UpstreamUsername
 		*out = new(string)
@@ -498,6 +503,16 @@ func (in *RepositoryParameters) DeepCopyInto(out *RepositoryParameters) {
 	}
 	if in.MergeProxyVersions != nil {
 		in, out := &in.MergeProxyVersions, &out.MergeProxyVersions
+		*out = new(bool)
+		**out = **in
+	}
+	if in.LoginChallenge != nil {
+		in, out := &in.LoginChallenge, &out.LoginChallenge
+		*out = new(bool)
+		**out = **in
+	}
+	if in.AllowFullUnpublish != nil {
+		in, out := &in.AllowFullUnpublish, &out.AllowFullUnpublish
 		*out = new(bool)
 		**out = **in
 	}
